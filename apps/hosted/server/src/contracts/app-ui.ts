@@ -12,7 +12,7 @@ import {
 } from "@executor-js/sdk/core";
 import { AppReturnPath, AppSignInCode, AppSignInId } from "apps/ui/auth/contracts";
 import { UiFailed, UiForbidden, UiUnauthorized } from "apps/ui/contracts";
-import { Context, type Effect, Schema } from "effect";
+import { Context, type Effect, Schema, SchemaTransformation } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api";
 import { Principal } from "./auth.ts";
 import { DesktopReadable } from "./authorization.ts";
@@ -45,6 +45,31 @@ export const AppUiBaseUrl = Schema.String.check(
   }),
 ).pipe(Schema.brand("AppUiBaseUrl"));
 export type AppUiBaseUrl = typeof AppUiBaseUrl.Type;
+export const AppUiFrameAncestor = Schema.String.check(
+  Schema.makeFilter((value) => {
+    const origin = value.replace(/^(https?:\/\/)\*\./u, "$1");
+    const url = URL.parse(origin);
+    const local = url?.hostname === "localhost" || url?.hostname.endsWith(".localhost");
+    return url !== null &&
+      url.origin === origin &&
+      /^[a-z0-9.-]+$/u.test(url.hostname) &&
+      (url.protocol === "https:" || (url.protocol === "http:" && local)) &&
+      (origin === value || local || url.hostname.includes("."))
+      ? true
+      : "Each frame ancestor must be an origin such as https://app.example.com or https://*.example.com, with no path. Plain http is allowed only for localhost.";
+  }),
+).pipe(Schema.brand("AppUiFrameAncestor"));
+export type AppUiFrameAncestor = typeof AppUiFrameAncestor.Type;
+export const AppUiFrameAncestors = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Array(AppUiFrameAncestor),
+    SchemaTransformation.transform({
+      decode: (value: string): ReadonlyArray<string> =>
+        value.split(/[\s,]+/u).filter((origin) => origin !== ""),
+      encode: (origins: ReadonlyArray<string>) => origins.join(" "),
+    }),
+  ),
+);
 export const AppUiHostnameLabel = Schema.String.check(
   Schema.isMaxLength(63),
   Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u),

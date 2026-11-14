@@ -335,10 +335,9 @@ export default Api.make(
         : null,
       documentation: new URL("/docs/", auth.hosts.site).href,
     });
-    const appUi = hostedAppUi(
-      appAddresses(auth.origin, yield* cloudAppUiBase.pipe(Effect.orDie)),
-      appDomains.status,
-    );
+    const appUi = hostedAppUi(appAddresses(auth.origin, yield* cloudAppUiBase.pipe(Effect.orDie)), {
+      domainStatus: appDomains.status,
+    });
     const mcp = yield* cloudMcp;
     const meter = yield* BillingMeter.pipe(Effect.provide(billing));
     const workflowReconcile = Effect.flatten(HostedExecutor).pipe(
