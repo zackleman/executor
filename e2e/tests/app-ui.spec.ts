@@ -447,16 +447,11 @@ return { items };`,
         expect(document.status).toBe(302);
         const page = yield* fetchAnonymously(known, "/inbox/read");
         expect(page).toEqual(probe);
-<<<<<<< HEAD
-        const navigation = yield* read(known, "/", "text/html");
-        expect(navigation.status).toBe(302);
-=======
         const navigation = yield* send(
           HttpClientRequest.get(new URL("/", known).href),
           "text/html",
         );
         expect(navigation.outcome.status).toBe(302);
-        // With no frame ancestors configured, no site can frame an app page or its sign-in hop.
         expect(navigation.headers["content-security-policy"]).toBe("frame-ancestors 'none'");
         if (target.metadata.target === "self-host") {
           const signIn = yield* send(
@@ -467,8 +462,6 @@ return { items };`,
           expect(signIn.outcome.status).toBe(302);
           expect(signIn.headers["content-security-policy"]).toBe("frame-ancestors 'none'");
         }
-        // A nonexistent team's hostname is refused too.
->>>>>>> c2ce5174b (feat(self-host): let named origins frame app pages)
         if (target.metadata.target === "cloud" && target.metadata.mode === "attached") {
           for (const [path, accept] of [
             ["/.env", "*/*"],

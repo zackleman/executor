@@ -124,9 +124,6 @@ export const hostedAppUi = <R = never>(
 ) => {
   const domainStatus = options.domainStatus ?? (() => Effect.succeed("ready" as const));
   const ancestors = options.frameAncestors ?? [];
-  // With ancestors, every response names exactly them: `frame-ancestors 'none'` widens to the
-  // list, keeping every other directive and header, and a response without a policy (the app UI
-  // API, a reserved-path 404) gets one, so it is no longer frameable by every site.
   const framed = (response: HttpServerResponse.HttpServerResponse) => {
     if (ancestors.length === 0) return response;
     const allowed = `frame-ancestors ${ancestors.join(" ")}`;
@@ -793,8 +790,6 @@ export const hostedAppUi = <R = never>(
     if (path === undefined) return yield* appAsset(undefined, version.build, params["*"]);
     return yield* appAsset(yield* assets(version, path), version.build, path);
   }).pipe(htmlFailure);
-  // Every app-origin route runs inside this middleware, so it is where app responses get the
-  // operator's frame ancestors.
   const originAccess = HttpRouter.middleware((response) =>
     requestOrigin.pipe(
       Effect.matchEffect({
