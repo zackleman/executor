@@ -10751,7 +10751,7 @@ export const scenarios = plan({
     fixtures: "actors",
     file: "mcp-events-changes.spec.ts",
     title:
-      "a refresh after a redeploy removed a subscription's filter or event is refused with -32014 or -32011 and stops that subscription",
+      "a refresh after a redeploy removed a subscription's filter or event is refused with -32026 or -32023 and stops that subscription",
     targets: {
       "self-host": scheduled,
       cloud: scheduled,

@@ -59,11 +59,11 @@ layer(HostedLive, { excludeTestServices: true })("MCP event changes", (it) => {
 
           yield* redeploy([["filters: { repo:", "filters: { repository:"]]);
           expect(yield* refused(yield* subscribe({ repo: "acme/widgets" }))).toMatchObject({
-            code: -32014,
+            code: -32026,
             data: { feature: "inputSchema", reason: "schema_changed" },
           });
           expect(yield* refused(yield* subscribe({ repo: "acme/widgets" }))).toMatchObject({
-            code: -32014,
+            code: -32026,
           });
           const refreshed = yield* ok(Granted, yield* subscribe({}));
           expect(refreshed.id).toBe(everything.id);
@@ -71,12 +71,12 @@ layer(HostedLive, { excludeTestServices: true })("MCP event changes", (it) => {
           const opened = yield* emit("acme/widgets", 1);
           const delivered = yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === opened && delivery.subscription === everything.id,
+              (delivery) => delivery.eventId === opened && delivery.subscription === everything.id,
             ),
           );
           expect(
             events(delivered).filter(
-              (delivery) => delivery.id === opened && delivery.subscription === narrowed.id,
+              (delivery) => delivery.eventId === opened && delivery.subscription === narrowed.id,
             ),
           ).toHaveLength(0);
 
@@ -85,12 +85,12 @@ layer(HostedLive, { excludeTestServices: true })("MCP event changes", (it) => {
             ['"issue.opened"', '"issue.created"'],
           ]);
           expect(yield* refused(yield* subscribe({}))).toMatchObject({
-            code: -32011,
+            code: -32023,
             data: { kind: "event" },
           });
           expect(
             yield* refused(yield* subscribe({ repository: "acme/widgets" }, name)),
-          ).toMatchObject({ code: -32011 });
+          ).toMatchObject({ code: -32023 });
           yield* ok(
             Granted,
             yield* subscribe({ repository: "acme/widgets" }, `${emitter.slug}.issue.created`),

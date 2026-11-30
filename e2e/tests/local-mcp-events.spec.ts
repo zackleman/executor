@@ -31,7 +31,8 @@ import {
 interface Received {
   readonly at: number;
   readonly kind: "verification" | "event";
-  readonly id: string;
+  readonly webhookId: string;
+  readonly eventId: string | undefined;
   readonly subscription: string;
   readonly signed: boolean;
   readonly status: number;
@@ -54,7 +55,7 @@ const receiver = Effect.gen(function* () {
       const timestamp = request.headers["webhook-timestamp"] ?? "";
       const expected = `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${text}`).digest("base64")}`;
       const signed = (request.headers["webhook-signature"] ?? "").split(" ").includes(expected);
-      const message = JSON.parse(text) as { type?: string; challenge?: string };
+      const message = JSON.parse(text) as { type?: string; challenge?: string; eventId?: string };
       const kind = message.type === "verification" ? "verification" : "event";
       const data = (message as { data?: { number?: number } }).data;
       const stalled = kind === "event" && data?.number === 5;
@@ -63,7 +64,8 @@ const receiver = Effect.gen(function* () {
       received.push({
         at: Date.now(),
         kind,
-        id,
+        webhookId: id,
+        eventId: message.eventId,
         subscription: request.headers["x-mcp-subscription-id"] ?? "",
         signed,
         status,
@@ -133,6 +135,7 @@ layer(TestLive, { excludeTestServices: true })("Local MCP events", (it) => {
                   "content-type": "application/json",
                   "mcp-protocol-version": revision,
                   "mcp-method": method,
+                  ...(typeof params.name === "string" ? { "mcp-name": params.name } : {}),
                 }),
               );
               const response = yield* http.execute(
@@ -193,13 +196,14 @@ layer(TestLive, { excludeTestServices: true })("Local MCP events", (it) => {
           const first = yield* emit("acme/widgets", 1);
           yield* emit("acme/gadgets", 2);
           yield* awaitReceived(() =>
-            hook.received.some((item) => item.id === first && item.status === 200),
+            hook.received.some((item) => item.eventId === first && item.status === 200),
           );
           const attempts = hook.received.filter((item) => item.kind === "event");
-          expect(attempts.map((item) => [item.id, item.status, item.signed])).toEqual([
+          expect(attempts.map((item) => [item.eventId, item.status, item.signed])).toEqual([
             [first, 503, true],
             [first, 200, true],
           ]);
+          expect(attempts[0]!.webhookId).toBe(attempts[1]!.webhookId);
           expect(JSON.parse(attempts[1]!.body)).toMatchObject({
             eventId: first,
             name,
@@ -208,12 +212,12 @@ layer(TestLive, { excludeTestServices: true })("Local MCP events", (it) => {
           });
 
           const stalled = yield* emit("acme/widgets", 5);
-          yield* awaitReceived(() => hook.received.some((item) => item.id === stalled));
+          yield* awaitReceived(() => hook.received.some((item) => item.eventId === stalled));
           yield* awaitReceived(() => hook.closed.count === 1);
           expect(hook.closed.after).toBeLessThan(3_000);
           yield* Effect.sleep("18 seconds");
           expect(
-            hook.received.filter((item) => item.id === stalled),
+            hook.received.filter((item) => item.eventId === stalled),
             JSON.stringify(hook.received.map(({ body: _body, ...item }) => item)),
           ).toHaveLength(1);
 
@@ -234,9 +238,11 @@ layer(TestLive, { excludeTestServices: true })("Local MCP events", (it) => {
           const dropped = yield* emit("acme/widgets", 3);
           const marked = yield* emit("acme/marker", 4);
           yield* awaitReceived(() =>
-            hook.received.some((item) => item.id === marked && item.subscription === marker.id),
+            hook.received.some(
+              (item) => item.eventId === marked && item.subscription === marker.id,
+            ),
           );
-          expect(hook.received.filter((item) => item.id === dropped)).toHaveLength(0);
+          expect(hook.received.filter((item) => item.eventId === dropped)).toHaveLength(0);
 
           const everything = yield* Schema.decodeUnknownEffect(Granted)(
             yield* rpc("events/subscribe", {
@@ -248,11 +254,11 @@ layer(TestLive, { excludeTestServices: true })("Local MCP events", (it) => {
           const selected = yield* emit("acme/selected", 6);
           yield* awaitReceived(() =>
             hook.received.some(
-              (item) => item.id === selected && item.subscription === everything.id,
+              (item) => item.eventId === selected && item.subscription === everything.id,
             ),
           );
           const delivery = hook.received.find(
-            (item) => item.id === selected && item.subscription === everything.id,
+            (item) => item.eventId === selected && item.subscription === everything.id,
           );
           expect(JSON.parse(delivery!.body)).toMatchObject({
             eventId: selected,

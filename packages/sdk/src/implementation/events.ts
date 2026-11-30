@@ -538,7 +538,7 @@ export const makeEvents = (input: {
               queued = true;
               yield* query(() =>
                 db.create("eventDeliveries", {
-                  id: `${subscription.id}/${id}`,
+                  id: `msg_${subscription.id}_${id}`,
                   subscription: subscription.id,
                   event: id,
                   status: "pending",
@@ -719,7 +719,8 @@ export const makeEvents = (input: {
       if (encoder.encode(text).byteLength > limits.maxBodyBytes)
         return yield* finish(delivery, { status: "failed", lastError: "too_large" }, time);
       const secrets = yield* secretsOf(id, found.row.encrypted);
-      const signed = yield* headers(id, secrets, occurrence.eventId, text, time);
+      const messageId = delivery.id.startsWith("msg_") ? delivery.id : occurrence.eventId;
+      const signed = yield* headers(id, secrets, messageId, text, time);
       const response = yield* options!.sender
         .send(
           { url: found.metadata.callbackUrl, headers: signed, body: text },

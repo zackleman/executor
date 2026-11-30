@@ -43,7 +43,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP event app removal", (it) =
           const before = yield* emit("acme/widgets", 1);
           yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === before && delivery.subscription === first.id,
+              (delivery) => delivery.eventId === before && delivery.subscription === first.id,
             ),
           );
 
@@ -88,7 +88,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP event app removal", (it) =
           expect(emitted.status, JSON.stringify(emitted.body)).toBe(200);
           yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === after && delivery.subscription === second.id,
+              (delivery) => delivery.eventId === after && delivery.subscription === second.id,
             ),
           );
 
@@ -152,7 +152,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP event app removal", (it) =
           yield* share("private");
 
           expect(yield* refused(yield* subscribe())).toMatchObject({
-            code: -32011,
+            code: -32023,
             data: { kind: "event" },
           });
         }),

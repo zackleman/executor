@@ -156,25 +156,25 @@ index f5e7ced5d92d423859b80f7bd17e865b48c0a401..f35eb4f0975aac9977ea3b92d349ced6
  }
 +/**
 + * JSON-RPC error code for a referenced entity that does not exist, such as an unknown
-+ * event name. Defined by the draft MCP events extension.
++ * event name. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export declare const NOT_FOUND_ERROR_CODE: -32011;
++export declare const NOT_FOUND_ERROR_CODE: -32023;
 +/**
 + * JSON-RPC error code for a principal that may not use this event or arguments. Defined
-+ * by the draft MCP events extension.
++ * by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export declare const FORBIDDEN_ERROR_CODE: -32012;
++export declare const FORBIDDEN_ERROR_CODE: -32024;
 +/**
-+ * JSON-RPC error code for a server-imposed limit, such as the number of subscriptions.
-+ * Defined by the draft MCP events extension.
++ * JSON-RPC error code for the existing MCP session admission limit.
++ * This code predates SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
@@ -183,22 +183,22 @@ index f5e7ced5d92d423859b80f7bd17e865b48c0a401..f35eb4f0975aac9977ea3b92d349ced6
 +export declare const RESOURCE_EXHAUSTED_ERROR_CODE: -32013;
 +/**
 + * JSON-RPC error code for a well-formed request that asks for an unsupported option, such
-+ * as a delivery mode the event does not offer. Defined by the draft MCP events extension.
++ * as a delivery mode the event does not offer. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export declare const UNSUPPORTED_ERROR_CODE: -32014;
++export declare const UNSUPPORTED_ERROR_CODE: -32026;
 +/**
 + * JSON-RPC error code for a webhook callback that failed verification or could not be
-+ * reached. `data.reason` names the category. Defined by the draft MCP events extension.
++ * reached. `data.reason` names the category. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export declare const CALLBACK_ENDPOINT_ERROR_CODE: -32015;
++export declare const CALLBACK_ENDPOINT_ERROR_CODE: -32027;
 +/**
 + * How a client receives an event's occurrences.
 + *
@@ -343,7 +343,7 @@ index f5e7ced5d92d423859b80f7bd17e865b48c0a401..f35eb4f0975aac9977ea3b92d349ced6
 +    readonly name: Schema.String;
 +    readonly arguments: Schema.decodeTo<Schema.toType<Schema.optional<Schema.$Record<Schema.String, Schema.Codec<Schema.Json, Schema.Json, never, never>>>>, Schema.optionalKey<Schema.$Record<Schema.String, Schema.Codec<Schema.Json, Schema.Json, never, never>>>, never, never>;
 +    readonly delivery: Schema.Struct<{
-+        readonly mode: Schema.Literal<"webhook">;
++        readonly mode: Schema.decodeTo<Schema.toType<Schema.optional<Schema.Literal<"webhook">>>, Schema.optionalKey<Schema.Literal<"webhook">>, never, never>;
 +        readonly url: Schema.String;
 +    }>;
 +}>;
@@ -369,25 +369,25 @@ index bff6370f579aee3b70b79e70ef319c149501007f..8ebdfcca6a9573c10605ca656a85932a
 +// =============================================================================
 +/**
 + * JSON-RPC error code for a referenced entity that does not exist, such as an unknown
-+ * event name. Defined by the draft MCP events extension.
++ * event name. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const NOT_FOUND_ERROR_CODE = -32011;
++export const NOT_FOUND_ERROR_CODE = -32023;
 +/**
 + * JSON-RPC error code for a principal that may not use this event or arguments. Defined
-+ * by the draft MCP events extension.
++ * by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const FORBIDDEN_ERROR_CODE = -32012;
++export const FORBIDDEN_ERROR_CODE = -32024;
 +/**
-+ * JSON-RPC error code for a server-imposed limit, such as the number of subscriptions.
-+ * Defined by the draft MCP events extension.
++ * JSON-RPC error code for the existing MCP session admission limit.
++ * This code predates SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
@@ -396,22 +396,22 @@ index bff6370f579aee3b70b79e70ef319c149501007f..8ebdfcca6a9573c10605ca656a85932a
 +export const RESOURCE_EXHAUSTED_ERROR_CODE = -32013;
 +/**
 + * JSON-RPC error code for a well-formed request that asks for an unsupported option, such
-+ * as a delivery mode the event does not offer. Defined by the draft MCP events extension.
++ * as a delivery mode the event does not offer. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const UNSUPPORTED_ERROR_CODE = -32014;
++export const UNSUPPORTED_ERROR_CODE = -32026;
 +/**
 + * JSON-RPC error code for a webhook callback that failed verification or could not be
-+ * reached. `data.reason` names the category. Defined by the draft MCP events extension.
++ * reached. `data.reason` names the category. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const CALLBACK_ENDPOINT_ERROR_CODE = -32015;
++export const CALLBACK_ENDPOINT_ERROR_CODE = -32027;
 +/**
 + * How a client receives an event's occurrences.
 + *
@@ -514,7 +514,7 @@ index bff6370f579aee3b70b79e70ef319c149501007f..8ebdfcca6a9573c10605ca656a85932a
 +  name: Schema.String,
 +  arguments: /*#__PURE__*/optional(/*#__PURE__*/Schema.Record(Schema.String, Schema.Json)),
 +  delivery: /*#__PURE__*/Schema.Struct({
-+    mode: /*#__PURE__*/Schema.Literal("webhook"),
++    mode: /*#__PURE__*/optional(/*#__PURE__*/Schema.Literal("webhook")),
 +    url: Schema.String
 +  })
 +});
@@ -1222,15 +1222,18 @@ index af1ceed91e3edfce4ffd56b150de8b40088d61e8..a9fd56c5a8b5c093e7e96fb522d292f5
    const sendNotification = context.sendNotification;
    const supportsSubscriptions = sendNotification !== undefined;
    // Older adapters accept arbitrary JSON; this binding requires extension settings objects.
-@@ -291,6 +299,7 @@ export const makeHandlers = (core, _lifecycle, context) => {
+@@ -291,6 +299,10 @@ export const makeHandlers = (core, _lifecycle, context) => {
      if (presence.prompts) capabilities.prompts = {
        listChanged: supportsSubscriptions
      };
-+    if (presence.events) capabilities.events = {};
++    if (presence.events) {
++      capabilities.events = {};
++      capabilities.extensions = { ...capabilities.extensions, "io.modelcontextprotocol/events": {} };
++    }
      return {
        supportedVersions: context.supportedVersions,
        capabilities,
-@@ -592,6 +601,40 @@ export const makeHandlers = (core, _lifecycle, context) => {
+@@ -592,6 +604,40 @@ export const makeHandlers = (core, _lifecycle, context) => {
        }, context.serverInfo);
        return yield* decodeReadResourceDirectoryResult(result);
      }, Effect.mapError(projectError)),
@@ -1272,7 +1275,7 @@ index af1ceed91e3edfce4ffd56b150de8b40088d61e8..a9fd56c5a8b5c093e7e96fb522d292f5
        return yield* Effect.void;
      })
 diff --git a/dist/ai/internal/mcpRuntime.js b/dist/ai/internal/mcpRuntime.js
-index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3aabfbaa4d 100644
+index 88238ffacc4206a0e2958d067d0c4f337469cbdf..6ba673df628c081a8cbdb19d280a393f69672502 100644
 --- a/dist/ai/internal/mcpRuntime.js
 +++ b/dist/ai/internal/mcpRuntime.js
 @@ -8,6 +8,8 @@ import * as HttpServerResponse from "../../http/HttpServerResponse.js";
@@ -1373,7 +1376,19 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
        };
      }
      if (!isInitialize && protocolVersion !== undefined) {
-@@ -261,7 +317,9 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -174,7 +230,10 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+       if (typeof method !== "string" || headers[MCP_METHOD_HEADER] !== method) {
+         return headerMismatch("Mcp-Method header does not match request method");
+       }
+-      const nameKey = routingNameKey(method);
++      const extensions = asRecord(asRecord(metadata?.[CLIENT_CAPABILITIES_METADATA_KEY])?.extensions);
++      const namedEvent = method === "events/subscribe" || method === "events/unsubscribe";
++      const eventRouting = namedEvent && (asRecord(extensions?.["io.modelcontextprotocol/events"]) !== undefined || headers[MCP_NAME_HEADER] !== undefined);
++      const nameKey = eventRouting ? "name" : routingNameKey(method);
+       if (nameKey !== undefined) {
+         const name = asRecord(inputRecord?.params)?.[nameKey];
+         const header = headers[MCP_NAME_HEADER];
+@@ -261,7 +320,9 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
        };
      }),
      resolveRequest: (clientId, headers) => stateful?.resolve(clientId, headers),
@@ -1384,7 +1399,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
        const reject = (status, error, id = null) => ({
          _tag: "Rejected",
          response: error === undefined ? HttpServerResponse.empty({
-@@ -280,8 +338,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -280,8 +341,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
            return reject(400, unsupportedProtocolVersion(version));
          }
          const admission = selectHttpProtocol(headers, undefined);
@@ -1395,7 +1410,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
            message: "Parse error"
          }));
        }
-@@ -293,8 +351,13 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -293,8 +354,13 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
            }));
          }
          const admission = selectHttpProtocol(headers, input);
@@ -1411,7 +1426,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
          }
          return {
            _tag: "Accepted",
-@@ -324,12 +387,12 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -324,12 +390,12 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
        const hasSession = headers[MCP_SESSION_ID_HEADER] !== undefined;
        if (isInitialize && hasSession) {
          return reject(400, new PublicMcpSchema.InvalidRequest({
@@ -1426,7 +1441,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
          }), id);
        }
        if (isRequest && admission.protocol?.runtime._tag === "Stateless" && !(admission.protocol.handlerRpcs?.requests.has(input.method) ?? admission.protocol.clientRpcs.requests.has(input.method))) {
-@@ -337,11 +400,41 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -337,11 +403,41 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
            message: `Method not found: ${input.method}`
          }), id);
        }
@@ -1469,7 +1484,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
      },
      effectLogLevel: (clientId, headers, fallback) => stateful?.effectLogLevel(clientId, headers, fallback) ?? fallback,
      disconnect: clientId => stateful?.disconnect(clientId),
-@@ -374,6 +467,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -374,6 +470,8 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
      deliveryClientIds: () => stateful?.initializedClientIds() ?? [],
      canDeliver: (clientId, headers, notification, fallback, listChangeRevision) => stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true,
      installHandlers: Effect.fnUntraced(function* (options) {
@@ -1478,7 +1493,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
        const contextMap = new Map();
        const installationContext = {
          subscribeServerNotifications: options.subscribeServerNotifications,
-@@ -445,9 +540,19 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -445,9 +543,19 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
                  logLevel: options.defaultLogLevel,
                  listChangeRevision: options.getListChangeRevision?.() ?? 0
                };
@@ -1499,7 +1514,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
                  appendPreResponseHandlerUnsafe(fiber.context, (_request, response) => Effect.succeed(HttpServerResponse.setHeaders(response, {
                    [MCP_SESSION_ID_HEADER]: sessionId,
                    [MCP_PROTOCOL_VERSION_HEADER]: protocol.protocolVersion
-@@ -455,7 +560,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -455,7 +563,7 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
                } else {
                  stateful.registerConnection(clientId, registration);
                }
@@ -1508,7 +1523,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
                  capabilities,
                  instructions: options.serverInfo.instructions,
                  serverInfo: PublicMcpSchema.Implementation.make({
-@@ -468,7 +573,11 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -468,7 +576,11 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
                });
              });
            }),
@@ -1521,7 +1536,7 @@ index 88238ffacc4206a0e2958d067d0c4f337469cbdf..a164dee8996cbef0609368ffafd98f3a
            subscribe: stateful.subscribe,
            unsubscribe: stateful.unsubscribe,
            clientNotification: Effect.fnUntraced(function* (notification, clientId) {
-@@ -486,5 +595,5 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
+@@ -486,5 +598,5 @@ export const make = /*#__PURE__*/Effect.fnUntraced(function* (protocols) {
  /**
   * @internal
   */
@@ -1621,7 +1636,7 @@ index 9d4be684f731bae339b3f9c9b52d80c1c4a1d0e9..7d6d1139fcb7776b50149062defda72c
 +    name: Schema.String,
 +    arguments: EventArguments,
 +    delivery: /*#__PURE__*/Schema.Struct({
-+      mode: /*#__PURE__*/Schema.Literal("webhook"),
++      mode: /*#__PURE__*/optional(/*#__PURE__*/Schema.Literal("webhook")),
 +      url: Schema.String
 +    })
 +  }
@@ -2071,27 +2086,27 @@ index ba6c8308c32c069d47aee10daf8361a244c4d9e6..49e207340576873874653ce5ecc88efe
 +
 +/**
 + * JSON-RPC error code for a referenced entity that does not exist, such as an unknown
-+ * event name. Defined by the draft MCP events extension.
++ * event name. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const NOT_FOUND_ERROR_CODE = -32011 as const
++export const NOT_FOUND_ERROR_CODE = -32023 as const
 +
 +/**
 + * JSON-RPC error code for a principal that may not use this event or arguments. Defined
-+ * by the draft MCP events extension.
++ * by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const FORBIDDEN_ERROR_CODE = -32012 as const
++export const FORBIDDEN_ERROR_CODE = -32024 as const
 +
 +/**
-+ * JSON-RPC error code for a server-imposed limit, such as the number of subscriptions.
-+ * Defined by the draft MCP events extension.
++ * JSON-RPC error code for the existing MCP session admission limit.
++ * This code predates SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
@@ -2101,23 +2116,23 @@ index ba6c8308c32c069d47aee10daf8361a244c4d9e6..49e207340576873874653ce5ecc88efe
 +
 +/**
 + * JSON-RPC error code for a well-formed request that asks for an unsupported option, such
-+ * as a delivery mode the event does not offer. Defined by the draft MCP events extension.
++ * as a delivery mode the event does not offer. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const UNSUPPORTED_ERROR_CODE = -32014 as const
++export const UNSUPPORTED_ERROR_CODE = -32026 as const
 +
 +/**
 + * JSON-RPC error code for a webhook callback that failed verification or could not be
-+ * reached. `data.reason` names the category. Defined by the draft MCP events extension.
++ * reached. `data.reason` names the category. Defined by SEP-3415.
 + *
 + * @stability unstable
 + * @category constants
 + * @since 4.0.0
 + */
-+export const CALLBACK_ENDPOINT_ERROR_CODE = -32015 as const
++export const CALLBACK_ENDPOINT_ERROR_CODE = -32027 as const
 +
 +/**
 + * How a client receives an event's occurrences.
@@ -2263,7 +2278,7 @@ index ba6c8308c32c069d47aee10daf8361a244c4d9e6..49e207340576873874653ce5ecc88efe
 +  name: Schema.String,
 +  arguments: optional(Schema.Record(Schema.String, Schema.Json)),
 +  delivery: Schema.Struct({
-+    mode: Schema.Literal("webhook"),
++    mode: optional(Schema.Literal("webhook")),
 +    url: Schema.String
 +  })
 +})
@@ -3045,15 +3060,18 @@ index a701ec874b4604680ca3163781aa70a6e3f906fe..7bb6f90b7796a3d38f104df18e8638ac
    const sendNotification = context.sendNotification
    const supportsSubscriptions = sendNotification !== undefined
    // Older adapters accept arbitrary JSON; this binding requires extension settings objects.
-@@ -391,6 +405,7 @@ export const makeHandlers = (
+@@ -391,6 +405,10 @@ export const makeHandlers = (
        capabilities.resources = { listChanged: supportsSubscriptions, subscribe: supportsSubscriptions }
      }
      if (presence.prompts) capabilities.prompts = { listChanged: supportsSubscriptions }
-+    if (presence.events) capabilities.events = {}
++    if (presence.events) {
++      capabilities.events = {}
++      capabilities.extensions = { ...capabilities.extensions, "io.modelcontextprotocol/events": {} }
++    }
      return { supportedVersions: context.supportedVersions, capabilities, serverInfo: context.serverInfo }
    })
    const requireSkills = (method: string) =>
-@@ -728,6 +743,42 @@ export const makeHandlers = (
+@@ -728,6 +746,42 @@ export const makeHandlers = (
        const result = yield* projectCompleteResult({ ...cacheHint("skills"), resources }, context.serverInfo)
        return yield* decodeReadResourceDirectoryResult(result)
      }, Effect.mapError(projectError)),
@@ -3109,7 +3127,7 @@ index 53936511ec4561717111d825115b4310488d18b5..f40915ba2b66184a08d9e52c2f413fa9
  }
  
 diff --git a/src/ai/internal/mcpRuntime.ts b/src/ai/internal/mcpRuntime.ts
-index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69914a9491 100644
+index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..2d98de38399b407fe7004d1f79595ceae717ef1e 100644
 --- a/src/ai/internal/mcpRuntime.ts
 +++ b/src/ai/internal/mcpRuntime.ts
 @@ -14,6 +14,8 @@ import * as Layer from "../../Layer.ts"
@@ -3262,7 +3280,21 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
      }
      if (!isInitialize && protocolVersion !== undefined) {
        if (!protocolVersions.includes(protocolVersion)) {
-@@ -390,7 +470,9 @@ export const make = Effect.fnUntraced(function*(
+@@ -315,7 +395,12 @@ export const make = Effect.fnUntraced(function*(
+       if (typeof method !== "string" || headers[MCP_METHOD_HEADER] !== method) {
+         return headerMismatch("Mcp-Method header does not match request method")
+       }
+-      const nameKey = routingNameKey(method)
++      const extensions = asRecord(asRecord(metadata?.[CLIENT_CAPABILITIES_METADATA_KEY])?.extensions)
++      const namedEvent = method === "events/subscribe" || method === "events/unsubscribe"
++      // Draft clients could omit Mcp-Name. Clients declaring the extension use SEP-3415 routing.
++      const eventRouting = namedEvent &&
++        (asRecord(extensions?.["io.modelcontextprotocol/events"]) !== undefined || headers[MCP_NAME_HEADER] !== undefined)
++      const nameKey = eventRouting ? "name" : routingNameKey(method)
+       if (nameKey !== undefined) {
+         const name = asRecord(inputRecord?.params)?.[nameKey]
+         const header = headers[MCP_NAME_HEADER]
+@@ -390,7 +475,9 @@ export const make = Effect.fnUntraced(function*(
        return { protocol, profile, requestContext }
      }),
      resolveRequest: (clientId, headers) => stateful?.resolve(clientId, headers),
@@ -3273,7 +3305,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
        const reject = (status: number, error?: unknown, id: string | number | null = null): HttpAdmission => ({
          _tag: "Rejected",
          response: error === undefined
-@@ -403,9 +485,9 @@ export const make = Effect.fnUntraced(function*(
+@@ -403,9 +490,9 @@ export const make = Effect.fnUntraced(function*(
            return reject(400, unsupportedProtocolVersion(version))
          }
          const admission = selectHttpProtocol(headers, undefined)
@@ -3285,7 +3317,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
            ? reject(admission.status, admission.error)
            : reject(200, new PublicMcpSchema.ParseError({ message: "Parse error" }))
        }
-@@ -415,13 +497,20 @@ export const make = Effect.fnUntraced(function*(
+@@ -415,13 +502,20 @@ export const make = Effect.fnUntraced(function*(
            return reject(400, new PublicMcpSchema.InvalidRequest({ message: "Invalid Request" }))
          }
          const admission = selectHttpProtocol(headers, input)
@@ -3308,7 +3340,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
          }
          return {
            _tag: "Accepted",
-@@ -454,7 +543,9 @@ export const make = Effect.fnUntraced(function*(
+@@ -454,7 +548,9 @@ export const make = Effect.fnUntraced(function*(
        if (isInitialize && hasSession) {
          return reject(
            400,
@@ -3319,7 +3351,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
            id
          )
        }
-@@ -462,7 +553,8 @@ export const make = Effect.fnUntraced(function*(
+@@ -462,7 +558,8 @@ export const make = Effect.fnUntraced(function*(
          return reject(
            400,
            stateful === undefined ? undefined : new PublicMcpSchema.InvalidRequest({
@@ -3329,7 +3361,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
            }),
            id
          )
-@@ -476,11 +568,34 @@ export const make = Effect.fnUntraced(function*(
+@@ -476,11 +573,34 @@ export const make = Effect.fnUntraced(function*(
        ) {
          return reject(404, new PublicMcpSchema.MethodNotFound({ message: `Method not found: ${input.method}` }), id)
        }
@@ -3366,7 +3398,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
      },
      effectLogLevel: (clientId, headers, fallback) => stateful?.effectLogLevel(clientId, headers, fallback) ?? fallback,
      disconnect: (clientId) => stateful?.disconnect(clientId),
-@@ -515,6 +630,8 @@ export const make = Effect.fnUntraced(function*(
+@@ -515,6 +635,8 @@ export const make = Effect.fnUntraced(function*(
      canDeliver: (clientId, headers, notification, fallback, listChangeRevision) =>
        stateful?.canDeliver(clientId, headers, notification, fallback, listChangeRevision) ?? true,
      installHandlers: Effect.fnUntraced(function*(options) {
@@ -3375,7 +3407,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
        const contextMap = new Map<string, unknown>()
        const installationContext: McpProtocol.HandlerInstallationContext = {
          subscribeServerNotifications: options.subscribeServerNotifications,
-@@ -572,9 +689,19 @@ export const make = Effect.fnUntraced(function*(
+@@ -572,9 +694,19 @@ export const make = Effect.fnUntraced(function*(
                  logLevel: options.defaultLogLevel,
                  listChangeRevision: options.getListChangeRevision?.() ?? 0
                }
@@ -3396,7 +3428,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
                  appendPreResponseHandlerUnsafe(
                    fiber.context,
                    (_request, response) =>
-@@ -586,7 +713,7 @@ export const make = Effect.fnUntraced(function*(
+@@ -586,7 +718,7 @@ export const make = Effect.fnUntraced(function*(
                } else {
                  stateful.registerConnection(clientId, registration)
                }
@@ -3405,7 +3437,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
                  capabilities,
                  instructions: options.serverInfo.instructions,
                  serverInfo: PublicMcpSchema.Implementation.make({
-@@ -599,7 +726,14 @@ export const make = Effect.fnUntraced(function*(
+@@ -599,7 +731,14 @@ export const make = Effect.fnUntraced(function*(
                })
              })
            }),
@@ -3421,7 +3453,7 @@ index 9d4c96e01ef3b898db9ae388a1805af8fef5efff..499250711fcdc07fae1215119b83fa69
            subscribe: stateful.subscribe,
            unsubscribe: stateful.unsubscribe,
            clientNotification: Effect.fnUntraced(function*(notification, clientId) {
-@@ -619,5 +753,8 @@ export const make = Effect.fnUntraced(function*(
+@@ -619,5 +758,8 @@ export const make = Effect.fnUntraced(function*(
   * @internal
   */
  export const layer = (
@@ -3537,7 +3569,7 @@ index 866afa476803a6f7a3ab5674dea53ab613b6d61e..2ebad31fe424f9ad16029aff7e5aa256
 +    name: Schema.String,
 +    arguments: EventArguments,
 +    delivery: Schema.Struct({
-+      mode: Schema.Literal("webhook"),
++      mode: optional(Schema.Literal("webhook")),
 +      url: Schema.String
 +    })
 +  }

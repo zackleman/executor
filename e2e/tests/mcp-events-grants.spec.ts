@@ -82,7 +82,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP event grants", (it) => {
           const first = yield* emit("acme/widgets", 1);
           yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === first && delivery.subscription === subscription.id,
+              (delivery) => delivery.eventId === first && delivery.subscription === subscription.id,
             ),
           );
 
@@ -93,7 +93,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP event grants", (it) => {
           yield* awaitDeliveries((all) =>
             events(all).some(
               (delivery) =>
-                delivery.id === stillDelivered && delivery.subscription === subscription.id,
+                delivery.eventId === stillDelivered && delivery.subscription === subscription.id,
             ),
           );
 
@@ -139,7 +139,7 @@ return { names: Object.keys(tools), callable };`,
           ).toBe(200);
           expect(yield* listedWith(tokenOf(none))).toEqual([appEvent]);
           expect(yield* refused(yield* subscribe(tokenOf(none), "none"))).toMatchObject({
-            code: -32012,
+            code: -32024,
           });
           expect(
             (yield* narrow({ tools: { kind: "all" }, events: { kind: "all" } }, none.grantId))
@@ -153,19 +153,20 @@ return { names: Object.keys(tools), callable };`,
             })).status,
           ).toBe(200);
           expect(yield* refused(yield* subscribe(token, "oauth-narrowed"))).toMatchObject({
-            code: -32012,
+            code: -32024,
           });
           const markerKey = yield* createKey(`Event grants marker ${suffix}`);
           const marker = yield* ok(Granted, yield* subscribe(markerKey.key, "marker"));
           const second = yield* emit("acme/widgets", 3);
           const delivered = yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === second && delivery.subscription === marker.id,
+              (delivery) => delivery.eventId === second && delivery.subscription === marker.id,
             ),
           );
           expect(
             events(delivered).filter(
-              (delivery) => delivery.id === second && delivery.subscription === subscription.id,
+              (delivery) =>
+                delivery.eventId === second && delivery.subscription === subscription.id,
             ),
           ).toHaveLength(0);
 
@@ -205,21 +206,22 @@ return { names: Object.keys(tools), callable };`,
           const both = yield* awaitDeliveries(
             (all) =>
               events(all).some(
-                (delivery) => delivery.id === included && delivery.subscription === selection.id,
+                (delivery) =>
+                  delivery.eventId === included && delivery.subscription === selection.id,
               ) &&
               events(all).some(
-                (delivery) => delivery.id === excluded && delivery.subscription === marker.id,
+                (delivery) => delivery.eventId === excluded && delivery.subscription === marker.id,
               ),
           );
           expect(
             events(both).filter(
-              (delivery) => delivery.id === excluded && delivery.subscription === selection.id,
+              (delivery) => delivery.eventId === excluded && delivery.subscription === selection.id,
             ),
           ).toHaveLength(0);
           const later = yield* emitFrom(other, "acme/widgets", 6);
           yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === later && delivery.subscription === selection.id,
+              (delivery) => delivery.eventId === later && delivery.subscription === selection.id,
             ),
           );
         }).pipe(Effect.provide(McpOAuth.layer)),

@@ -60,6 +60,10 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
 
           const discovered = yield* ok(Discovered, yield* rpc("server/discover"));
           expect(discovered.capabilities.events).toEqual({});
+          expect(discovered.capabilities.extensions["io.modelcontextprotocol/events"]).toEqual({});
+          expect(
+            discovered.capabilities.extensions["io.modelcontextprotocol/skills"],
+          ).toBeDefined();
           const listed = yield* ok(EventList, yield* rpc("events/list"));
           expect(listed.events.map((event) => event.name)).toEqual([appEvent]);
           expect(listed.events[0]).toMatchObject({
@@ -81,7 +85,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           expect(
             yield* refused(yield* subscribe({ name: `${emitter.slug}.issue.closed` })),
           ).toMatchObject({
-            code: -32011,
+            code: -32023,
             data: { kind: "event" },
           });
           expect(yield* refused(yield* subscribe({ arguments: { owner: "acme" } }))).toMatchObject({
@@ -98,7 +102,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           });
           expect(
             yield* refused(yield* subscribe({ url: `${callbackUrl}?variant=refuse` })),
-          ).toMatchObject({ code: -32015, data: { reason: "challenge_failed" } });
+          ).toMatchObject({ code: -32027, data: { reason: "challenge_failed" } });
 
           const startedAt = yield* Clock.currentTimeMillis;
           const granted = yield* ok(Granted, yield* subscribe());
@@ -111,7 +115,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           );
           expect(verifications, JSON.stringify(yield* deliveries)).toHaveLength(1);
           expect(verifications[0]).toMatchObject({ subscription: granted.id, signedBy: "0" });
-          expect(verifications[0]!.id).toMatch(/^msg_verification_/);
+          expect(verifications[0]!.webhookId).toMatch(/^msg_verification_/);
           const again = yield* ok(
             Granted,
             yield* subscribe({ arguments: { repo: "acme/widgets" } }),
@@ -149,14 +153,15 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           expect(rotatedOne!.id).toBe(rotatedTwo!.id);
           const rotatingEvent = yield* emit("acme/rotating", 99);
           const rotatingDelivered = yield* awaitDeliveries((all) =>
-            events(all).some((delivery) => delivery.id === rotatingEvent),
+            events(all).some((delivery) => delivery.eventId === rotatingEvent),
           );
           const signedRotating = events(rotatingDelivered).find(
-            (delivery) => delivery.id === rotatingEvent && delivery.subscription === rotatedOne!.id,
+            (delivery) =>
+              delivery.eventId === rotatingEvent && delivery.subscription === rotatedOne!.id,
           );
           expect(signedRotating?.signedBy).not.toBe("");
           const tracked = (all: Parameters<typeof events>[0]) =>
-            events(all).filter((delivery) => delivery.id !== rotatingEvent);
+            events(all).filter((delivery) => delivery.eventId !== rotatingEvent);
           const first = yield* emit("acme/widgets", 1);
           const other = yield* emit("acme/gadgets", 2);
           const delivered = yield* awaitDeliveries((all) => tracked(all).length >= 3);
@@ -165,17 +170,18 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
             expect(delivery.signedBy).toBe("0");
             const occurrence = yield* Schema.decodeUnknownEffect(Occurrence)(delivery.body);
             expect(occurrence.name).toBe(name);
-            expect(delivery.id).toBe(occurrence.eventId);
+            expect(delivery.webhookId).not.toBe(occurrence.eventId);
             expect(Math.abs(Number(delivery.timestamp) * 1000 - Date.now())).toBeLessThan(120_000);
             expect(Number.isNaN(Date.parse(occurrence.timestamp))).toBe(false);
           }
           const to = (subscription: string) =>
             tracked(delivered)
               .filter((delivery) => delivery.subscription === subscription)
-              .map((delivery) => delivery.id);
+              .map((delivery) => delivery.eventId);
           expect(to(granted.id)).toEqual([first]);
           expect(to(everything.id).sort()).toEqual([first, other].sort());
-          const firstDelivery = tracked(delivered).find((delivery) => delivery.id === first);
+          expect(new Set(tracked(delivered).map(({ webhookId }) => webhookId)).size).toBe(3);
+          const firstDelivery = tracked(delivered).find((delivery) => delivery.eventId === first);
           expect(firstDelivery, "Issue 1's delivery").toBeDefined();
           const firstBody = yield* Schema.decodeUnknownEffect(Occurrence)(firstDelivery!.body);
           expect(firstBody.data).toEqual({ title: "Issue 1", number: 1 });
@@ -198,7 +204,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           expect(JSON.stringify(rolledBack.body)).toContain('"count":0');
           const marker = yield* emit("acme/marker", 3);
           const marked = yield* awaitDeliveries((all) =>
-            tracked(all).some((delivery) => delivery.id === marker),
+            tracked(all).some((delivery) => delivery.eventId === marker),
           );
           expect(tracked(marked)).toHaveLength(4);
 
@@ -207,10 +213,10 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           ).toBe(200);
           const retried = yield* emit("acme/widgets", 4);
           const attempts = yield* awaitDeliveries((all) => {
-            const tries = events(all).filter((delivery) => delivery.id === retried);
+            const tries = events(all).filter((delivery) => delivery.eventId === retried);
             return tries.filter((delivery) => delivery.status === 200).length === 2;
           }, 150);
-          const tries = events(attempts).filter((delivery) => delivery.id === retried);
+          const tries = events(attempts).filter((delivery) => delivery.eventId === retried);
           const failedTry = tries.find((delivery) => delivery.status === 500);
           expect(failedTry, JSON.stringify(tries)).toBeDefined();
           expect(tries).toHaveLength(3);
@@ -218,7 +224,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
             (delivery) =>
               delivery.status === 200 && delivery.subscription === failedTry!.subscription,
           );
-          expect(retry).toBeDefined();
+          expect(retry?.webhookId).toBe(failedTry?.webhookId);
           expect(Number(retry!.timestamp)).toBeGreaterThan(Number(failedTry!.timestamp));
 
           expect(
@@ -226,44 +232,71 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           ).toBe(200);
           const gone = yield* emit("acme/widgets", 5);
           yield* awaitDeliveries(
-            (all) => events(all).filter((delivery) => delivery.id === gone).length >= 2,
+            (all) => events(all).filter((delivery) => delivery.eventId === gone).length >= 2,
           );
           const afterGone = yield* emit("acme/widgets", 6);
           const settled = yield* awaitDeliveries(
-            (all) => events(all).filter((delivery) => delivery.id === afterGone).length >= 2,
+            (all) => events(all).filter((delivery) => delivery.eventId === afterGone).length >= 2,
           );
-          expect(events(settled).filter((delivery) => delivery.id === gone)).toHaveLength(2);
+          expect(events(settled).filter((delivery) => delivery.eventId === gone)).toHaveLength(2);
 
           const rotated = yield* ok(Granted, yield* subscribe({ secret: secrets[1] }));
           expect(rotated.id).toBe(granted.id);
           const signedTwice = yield* emit("acme/widgets", 7);
           const rotatedDeliveries = yield* awaitDeliveries(
-            (all) => events(all).filter((delivery) => delivery.id === signedTwice).length >= 2,
+            (all) => events(all).filter((delivery) => delivery.eventId === signedTwice).length >= 2,
           );
           const byGranted = events(rotatedDeliveries).find(
-            (delivery) => delivery.id === signedTwice && delivery.subscription === granted.id,
+            (delivery) => delivery.eventId === signedTwice && delivery.subscription === granted.id,
           );
           expect(byGranted?.signedBy).toBe("0,1");
 
-          const unsubscribe = (args: unknown) =>
-            rpc("events/unsubscribe", {
-              name,
-              arguments: args,
-              delivery: { mode: "webhook", url: callbackUrl },
+          const unsubscribeParams = {
+            name,
+            arguments: { repo: "acme/widgets" },
+            delivery: { url: callbackUrl },
+          };
+          for (const mcpName of [null, "wrong.event"]) {
+            const rejected = yield* rpcAs(key.key, "events/unsubscribe", unsubscribeParams, {
+              mcpName,
+              status: 400,
             });
-          yield* ok(Schema.Struct({}), yield* unsubscribe({ repo: "acme/widgets" }));
-          yield* ok(Schema.Struct({}), yield* unsubscribe({ repo: "acme/widgets" }));
+            expect(yield* refused(rejected)).toMatchObject({ code: -32020 });
+          }
+          const unsubscribed = Schema.Struct({ resultType: Schema.Literal("complete") });
+          yield* ok(unsubscribed, yield* rpc("events/unsubscribe", unsubscribeParams));
+          expect(
+            yield* refused(
+              yield* rpc("events/unsubscribe", {
+                ...unsubscribeParams,
+                arguments: { repo: "acme/never-subscribed" },
+              }),
+            ),
+          ).toMatchObject({ code: -32023, data: { kind: "subscription" } });
+          const draftUnsubscribe = () =>
+            rpcAs(
+              key.key,
+              "events/unsubscribe",
+              {
+                name,
+                arguments: { repo: "acme/rotating" },
+                delivery: { mode: "webhook", url: callbackUrl },
+              },
+              { draft: true, mcpName: null },
+            );
+          yield* ok(unsubscribed, yield* draftUnsubscribe());
+          yield* ok(unsubscribed, yield* draftUnsubscribe());
           const afterUnsubscribe = yield* emit("acme/widgets", 8);
           const final = yield* awaitDeliveries((all) =>
             events(all).some(
               (delivery) =>
-                delivery.id === afterUnsubscribe && delivery.subscription === everything.id,
+                delivery.eventId === afterUnsubscribe && delivery.subscription === everything.id,
             ),
           );
           expect(
             events(final).filter(
               (delivery) =>
-                delivery.id === afterUnsubscribe && delivery.subscription === granted.id,
+                delivery.eventId === afterUnsubscribe && delivery.subscription === granted.id,
             ),
           ).toHaveLength(0);
 
@@ -288,13 +321,15 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           const revokedDeliveries = yield* awaitDeliveries((all) =>
             events(all).some(
               (delivery) =>
-                delivery.id === afterRevocation && delivery.subscription === markerSubscription.id,
+                delivery.eventId === afterRevocation &&
+                delivery.subscription === markerSubscription.id,
             ),
           );
           expect(
             events(revokedDeliveries).filter(
               (delivery) =>
-                delivery.id === afterRevocation && delivery.subscription !== markerSubscription.id,
+                delivery.eventId === afterRevocation &&
+                delivery.subscription !== markerSubscription.id,
             ),
           ).toHaveLength(0);
         }),
