@@ -87,7 +87,7 @@ export interface McpBackend<E extends Error> {
   readonly unsubscribeEvent: (input: {
     readonly app: AppId | null;
     readonly key: McpEventKey;
-  }) => Effect.Effect<void, E>;
+  }) => Effect.Effect<boolean, E>;
   readonly resumeInvocation: (
     request: typeof ToolPending.Type,
     response: Parameters<Executor["tools"]["resume"]>[0]["response"],

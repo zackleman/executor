@@ -312,7 +312,7 @@ export interface ExecutorEvents {
     | CredentialsError
   >;
   /** Stop the subscription with this key. Repeating it succeeds. */
-  readonly unsubscribe: (key: EventSubscriptionKey) => Effect.Effect<void, StorageError>;
+  readonly unsubscribe: (key: EventSubscriptionKey) => Effect.Effect<boolean, StorageError>;
   /** The saved subscription with this key, if any. */
   readonly find: (
     key: EventSubscriptionKey,

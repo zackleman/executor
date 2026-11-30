@@ -407,7 +407,7 @@ export const makeEvents = (input: {
   ) =>
     Effect.gen(function* () {
       const time = new Date(yield* now);
-      yield* transaction(db, () =>
+      return yield* transaction(db, () =>
         Effect.gen(function* () {
           if (guard !== undefined) {
             yield* query(() =>
@@ -425,8 +425,9 @@ export const makeEvents = (input: {
               db.findFirst("eventDeliveries", { where: (b) => b("id", "=", guard.delivery.id) }),
             );
             if (held === null || held.lease !== guard.delivery.lease || held.status !== "pending")
-              return;
+              return false;
           }
+          const revision = crypto.randomUUID();
           yield* query(() =>
             db.updateMany("eventSubscriptions", {
               where: (b) =>
@@ -434,22 +435,23 @@ export const makeEvents = (input: {
                   b("id", "=", id),
                   b("status", "=", "active"),
                   reason === "expired" ? b("expiresAt", "<=", time) : true,
+                  reason === "unsubscribed" ? b("expiresAt", ">", time) : true,
                   guard === undefined ? true : b("revision", "=", guard.revision),
                 ),
-              set: { status: "stopped", stopped: reason, revision: crypto.randomUUID() },
+              set: { status: "stopped", stopped: reason, revision },
             }),
           );
           const current = yield* query(() =>
             db.findFirst("eventSubscriptions", { where: (b) => b("id", "=", id) }),
           );
-          if (current === null || current.status !== "stopped" || current.stopped !== reason)
-            return;
+          if (current?.revision !== revision) return false;
           yield* query(() =>
             db.updateMany("eventDeliveries", {
               where: (b) => b.and(b("subscription", "=", id), b("status", "=", "pending")),
               set: { status: "dropped", finishedAt: time },
             }),
           );
+          return true;
         }),
       );
     });
@@ -841,7 +843,7 @@ export const makeEvents = (input: {
           storage(Schema.decodeUnknownEffect(Schema.Array(EventSubscription))(rows)),
         ),
       ),
-    stop: ({ id, reason }) => stopWith(id, reason),
+    stop: ({ id, reason }) => stopWith(id, reason).pipe(Effect.asVoid),
     record,
     deliver,
     nextWake: query(() =>

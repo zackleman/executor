@@ -265,14 +265,16 @@ layer(HostedLive, { excludeTestServices: true })("MCP events", (it) => {
           }
           const unsubscribed = Schema.Struct({ resultType: Schema.Literal("complete") });
           yield* ok(unsubscribed, yield* rpc("events/unsubscribe", unsubscribeParams));
-          expect(
-            yield* refused(
-              yield* rpc("events/unsubscribe", {
-                ...unsubscribeParams,
-                arguments: { repo: "acme/never-subscribed" },
-              }),
-            ),
-          ).toMatchObject({ code: -32023, data: { kind: "subscription" } });
+          for (const repo of ["acme/widgets", "acme/never-subscribed"]) {
+            expect(
+              yield* refused(
+                yield* rpc("events/unsubscribe", {
+                  ...unsubscribeParams,
+                  arguments: { repo },
+                }),
+              ),
+            ).toMatchObject({ code: -32023, data: { kind: "subscription" } });
+          }
           const draftUnsubscribe = () =>
             rpcAs(
               key.key,

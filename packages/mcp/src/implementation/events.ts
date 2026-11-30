@@ -213,20 +213,22 @@ export const eventsHandler = (
       Effect.gen(function* () {
         const subscription = yield* key(params);
         const existing = yield* backend.findEventSubscription(subscription);
-        if (existing === null) {
-          const { clientCapabilities } = yield* McpSchema.McpRequestContext;
-          const declaredEvents = Object.hasOwn(
-            clientCapabilities.extensions ?? {},
-            "io.modelcontextprotocol/events",
-          );
-          if (!declaredEvents && params.delivery.mode === "webhook") return;
-          return yield* Effect.fail(
-            mcpError(McpSchema.NOT_FOUND_ERROR_CODE, "No subscription with this key", {
-              kind: "subscription",
-            }),
-          );
-        }
-        yield* backend.unsubscribeEvent({ app: existing.app, key: subscription });
+        if (
+          existing !== null &&
+          (yield* backend.unsubscribeEvent({ app: existing.app, key: subscription }))
+        )
+          return;
+        const { clientCapabilities } = yield* McpSchema.McpRequestContext;
+        const declaredEvents = Object.hasOwn(
+          clientCapabilities.extensions ?? {},
+          "io.modelcontextprotocol/events",
+        );
+        if (!declaredEvents && params.delivery.mode === "webhook") return;
+        return yield* Effect.fail(
+          mcpError(McpSchema.NOT_FOUND_ERROR_CODE, "No subscription with this key", {
+            kind: "subscription",
+          }),
+        );
       }).pipe(
         Effect.mapError((error) =>
           Schema.is(McpSchema.McpErrorBase)(error) ? error : projectError(error),
