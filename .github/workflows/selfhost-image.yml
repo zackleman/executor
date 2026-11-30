@@ -1,5 +1,5 @@
 # Builds the self-host image from this branch: release 2.0.0-beta.79 plus
-# EXECUTOR_APP_UI_FRAME_ANCESTORS and appUi.launch, until upstream ships them.
+# EXECUTOR_APP_UI_FRAME_ANCESTORS, appUi.launch and MCP Events discovery.
 # Every push republishes VERSION, so bump it with any change to the image.
 name: self-host image
 on:
@@ -10,7 +10,7 @@ permissions:
   contents: read
   packages: write
 env:
-  VERSION: 2.0.0-beta.79-frame.1
+  VERSION: 2.0.0-beta.79-frame.2
 jobs:
   image:
     runs-on: ubuntu-latest

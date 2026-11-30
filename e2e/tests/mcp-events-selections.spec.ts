@@ -51,10 +51,10 @@ layer(HostedLive, { excludeTestServices: true })("MCP event selections", (it) =>
           ).toMatchObject({ code: -32602, data: { field: "arguments" } });
           expect(
             yield* refused(yield* select({ app: `missing-${randomUUID().slice(0, 8)}` })),
-          ).toMatchObject({ code: -32011, data: { kind: "event" } });
+          ).toMatchObject({ code: -32023, data: { kind: "event" } });
           expect(
             yield* refused(yield* select({ app: emitter.slug, event: "issue.closed" })),
-          ).toMatchObject({ code: -32011, data: { kind: "event" } });
+          ).toMatchObject({ code: -32023, data: { kind: "event" } });
           expect(
             yield* refused(
               yield* select({ app: emitter.slug, event: "issue.opened", owner: "acme" }),
@@ -76,23 +76,23 @@ layer(HostedLive, { excludeTestServices: true })("MCP event selections", (it) =>
           const elsewhere = yield* emitFrom(later, "acme/widgets", 3);
           const emitted: ReadonlyArray<string> = [widgets, gadgets, elsewhere];
           const delivered = yield* awaitDeliveries(
-            (all) => events(all).filter((delivery) => emitted.includes(delivery.id)).length >= 6,
+            (all) =>
+              events(all).filter((delivery) => emitted.includes(delivery.eventId)).length >= 6,
           );
           const to = (subscription: string) =>
             events(delivered)
               .filter((delivery) => delivery.subscription === subscription)
-              .map((delivery) => delivery.id)
+              .map((delivery) => delivery.eventId)
               .sort();
           expect(to(everything.id)).toEqual([widgets, gadgets, elsewhere].sort());
           expect(to(oneApp.id)).toEqual([widgets, gadgets].sort());
           expect(to(oneEvent.id)).toEqual([widgets]);
           for (const delivery of events(delivered)) {
             const body = yield* Schema.decodeUnknownEffect(Selected)(delivery.body);
-            expect(body.eventId).toBe(delivery.id);
             expect(body.data.event).toBe("issue.opened");
-            expect(body.data.app).toBe(delivery.id === elsewhere ? later.slug : emitter.slug);
+            expect(body.data.app).toBe(delivery.eventId === elsewhere ? later.slug : emitter.slug);
           }
-          const fromLater = events(delivered).find((delivery) => delivery.id === elsewhere);
+          const fromLater = events(delivered).find((delivery) => delivery.eventId === elsewhere);
           expect((yield* Schema.decodeUnknownEffect(Selected)(fromLater!.body)).data.data).toEqual({
             title: "Issue 3",
             number: 3,
@@ -108,11 +108,12 @@ layer(HostedLive, { excludeTestServices: true })("MCP event selections", (it) =>
           );
           const afterUnsubscribe = yield* emit("acme/widgets", 4);
           const settled = yield* awaitDeliveries(
-            (all) => events(all).filter((delivery) => delivery.id === afterUnsubscribe).length >= 2,
+            (all) =>
+              events(all).filter((delivery) => delivery.eventId === afterUnsubscribe).length >= 2,
           );
           expect(
             events(settled)
-              .filter((delivery) => delivery.id === afterUnsubscribe)
+              .filter((delivery) => delivery.eventId === afterUnsubscribe)
               .map((delivery) => delivery.subscription)
               .sort(),
           ).toEqual([everything.id, oneEvent.id].sort());

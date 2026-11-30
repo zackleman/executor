@@ -73,7 +73,7 @@ const respond = mutation({ input: object({ statuses: object({ list: string() }) 
     return "ok";
   });
 const deliveries = query({ input: empty }, async (ctx: QueryContext<typeof requirements>) =>
-  ctx.sql.exec("SELECT kind, variant, webhook_id AS id, timestamp, subscription, signed_by AS signedBy, body, status FROM deliveries ORDER BY seq").toArray());
+  ctx.sql.exec("SELECT kind, variant, webhook_id AS webhookId, timestamp, subscription, signed_by AS signedBy, body, status FROM deliveries ORDER BY seq").toArray());
 export default defineApp(requirements, { tools: router({ respond, deliveries }), webhooks: { inbox } });
 `,
   },
@@ -139,7 +139,7 @@ export default defineApp(requirements, { tools: router({ open, broken, rolledBac
 export const Delivery = Schema.Struct({
   kind: Schema.Literals(["verification", "event"]),
   variant: Schema.String,
-  id: Schema.String,
+  webhookId: Schema.String,
   timestamp: Schema.String,
   subscription: Schema.String,
   signedBy: Schema.String,
@@ -178,6 +178,7 @@ export const RpcError = Schema.Struct({
   }),
 });
 export const EventList = Schema.Struct({
+  resultType: Schema.Literal("complete"),
   events: Schema.Array(
     Schema.Struct({
       name: Schema.String,
@@ -189,18 +190,24 @@ export const EventList = Schema.Struct({
   ),
 });
 export const Granted = Schema.Struct({
+  resultType: Schema.Literal("complete"),
   id: Schema.String,
   refreshBefore: Schema.String,
   cursor: Schema.Null,
 });
 export const Discovered = Schema.Struct({
-  capabilities: Schema.Struct({ events: Schema.optional(Schema.Struct({})) }),
+  capabilities: Schema.Struct({
+    events: Schema.Struct({}),
+    extensions: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+  }),
 });
 
 export const revision = "2026-07-28";
 export const meta = {
   "io.modelcontextprotocol/protocolVersion": revision,
-  "io.modelcontextprotocol/clientCapabilities": {},
+  "io.modelcontextprotocol/clientCapabilities": {
+    extensions: { "io.modelcontextprotocol/events": {} },
+  },
 };
 
 export const eventFixtures = Effect.gen(function* () {
@@ -300,8 +307,16 @@ export const eventFixtures = Effect.gen(function* () {
         yield* Effect.sleep("300 millis");
       }
     });
+  const decodeEvent = Schema.decodeUnknownSync(
+    Schema.fromJsonString(Schema.Struct({ eventId: Schema.String })),
+  );
   const events = (all: ReadonlyArray<typeof Delivery.Type>) =>
-    all.filter((delivery) => delivery.kind === "event");
+    all
+      .filter((delivery) => delivery.kind === "event")
+      .map((delivery) => ({
+        ...delivery,
+        eventId: decodeEvent(delivery.body).eventId,
+      }));
 
   const emitter = yield* deploy(`Issue events ${suffix}`, emitterFiles);
   const emitFrom = (
@@ -329,8 +344,10 @@ export const eventFixtures = Effect.gen(function* () {
     credential: Redacted.Redacted<string>,
     method: string,
     params: Readonly<Record<string, unknown>> = {},
+    options?: { mcpName?: string | null; status?: number; draft?: boolean },
   ) =>
     Effect.gen(function* () {
+      const mcpName = options?.mcpName === undefined ? params.name : options.mcpName;
       const request = HttpClientRequest.post(`${target.metadata.origin}/mcp`).pipe(
         HttpClientRequest.bearerToken(reveal(credential)),
         HttpClientRequest.setHeaders({
@@ -338,9 +355,7 @@ export const eventFixtures = Effect.gen(function* () {
           "content-type": "application/json",
           "mcp-protocol-version": revision,
           "mcp-method": method,
-          ...(method === "tools/call" && typeof params.name === "string"
-            ? { "mcp-name": params.name }
-            : {}),
+          ...(typeof mcpName === "string" ? { "mcp-name": mcpName } : {}),
           "x-executor-organization": actors.organization.id,
         }),
       );
@@ -350,10 +365,16 @@ export const eventFixtures = Effect.gen(function* () {
             jsonrpc: "2.0",
             id: 1,
             method,
-            params: { ...params, _meta: meta },
+            params: {
+              ...params,
+              _meta: options?.draft
+                ? { ...meta, "io.modelcontextprotocol/clientCapabilities": {} }
+                : meta,
+            },
           }),
         ),
       );
+      if (options?.status !== undefined) expect(response.status).toBe(options.status);
       return yield* parseJson(text, response.status, started, response.headers);
     }).pipe(
       Effect.scoped,

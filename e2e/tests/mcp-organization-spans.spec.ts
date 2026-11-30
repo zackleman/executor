@@ -330,7 +330,7 @@ layer(HostedLive, { excludeTestServices: true })("MCP organization spans", (it) 
                 (yield* Schema.decodeUnknownEffect(Schema.fromJsonString(RpcError))(refused.text))
                   .error.code,
                 "No app has such an event",
-              ).toBe(-32011);
+              ).toBe(-32023);
               const unsubscribed = yield* rpc("events/unsubscribe", {
                 name,
                 arguments: filters,

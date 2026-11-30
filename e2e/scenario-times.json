@@ -455,7 +455,7 @@
       "a read-only grant refuses a call whose linked account is replaced, while its check waits, by one with which the tool is a mutation, and the mutation does not run": 10,
       "a reconnect to the operator's client during a renewal is read as managed by calls, checks and retries already running": 15,
       "a redeploy checks each member's schedule against the app evaluated with that member's own accounts": 14,
-      "a refresh after a redeploy removed a subscription's filter or event is refused with -32014 or -32011 and stops that subscription": 16,
+      "a refresh after a redeploy removed a subscription's filter or event is refused with -32026 or -32023 and stops that subscription": 16,
       "a refresh by a caller who can no longer see the event's app is refused as an unknown event": 8,
       "A refused query no kept listing confirms, unlisted or built on apps beta.95, renews the grant without repeating the call, and the next call uses the renewed token": 8,
       "A refused resource indicator from the operator's OAuth client, or its absence, sends recovery to the instance administrator": 17,

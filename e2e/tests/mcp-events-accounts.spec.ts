@@ -129,12 +129,12 @@ layer(HostedLive, { excludeTestServices: true })("MCP event accounts", (it) => {
           expect(emitted.status, JSON.stringify(emitted.body)).toBe(200);
           const delivered = yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === id && delivery.subscription === owner.id,
+              (delivery) => delivery.eventId === id && delivery.subscription === owner.id,
             ),
           );
           expect(
             events(delivered).filter(
-              (delivery) => delivery.id === id && delivery.subscription === member.id,
+              (delivery) => delivery.eventId === id && delivery.subscription === member.id,
             ),
           ).toHaveLength(0);
 
@@ -172,12 +172,12 @@ layer(HostedLive, { excludeTestServices: true })("MCP event accounts", (it) => {
           expect(again.status, JSON.stringify(again.body)).toBe(200);
           const scopedDeliveries = yield* awaitDeliveries((all) =>
             events(all).some(
-              (delivery) => delivery.id === next && delivery.subscription === scoped.id,
+              (delivery) => delivery.eventId === next && delivery.subscription === scoped.id,
             ),
           );
           expect(
             events(scopedDeliveries).filter(
-              (delivery) => delivery.id === next && delivery.subscription === accountFree.id,
+              (delivery) => delivery.eventId === next && delivery.subscription === accountFree.id,
             ),
           ).toHaveLength(0);
         }).pipe(Effect.provide(McpOAuth.layer)),
