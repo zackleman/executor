@@ -102,6 +102,6 @@ accounts it includes.
 Adding an event, a filter or a payload field keeps existing subscriptions
 working, but every emit must then supply a new filter. Renaming or removing an
 event or a filter ends the subscriptions that use it: their next refresh fails
-with `-32011` or `-32014`, and ChatGPT shows the user nothing. For a breaking
+with `-32023` or `-32026`, and ChatGPT shows the user nothing. For a breaking
 change, declare the event under a new name and keep emitting the old one until
 its subscribers have moved.

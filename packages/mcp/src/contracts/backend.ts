@@ -187,7 +187,7 @@ export interface McpBackend<E extends Error> {
   readonly unsubscribeEvent: (input: {
     readonly app: AppId | null;
     readonly key: McpEventKey;
-  }) => Effect.Effect<void, E>;
+  }) => Effect.Effect<boolean, E>;
   readonly acceptsUnlistedTools?: (app: AppId) => Effect.Effect<boolean>;
   readonly hostPicksAccounts?: (app: AppId) => Effect.Effect<boolean>;
   readonly resolvesCallAccounts?: (app: AppId) => Effect.Effect<boolean>;

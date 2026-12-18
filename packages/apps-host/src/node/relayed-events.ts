@@ -219,9 +219,10 @@ export const relayedEvents = (input: {
     unsubscribeEvent: (request) =>
       Effect.gen(function* () {
         const existing = yield* backend.findEventSubscription(request.key);
-        yield* backend.unsubscribeEvent(request);
-        if (existing === null || existing.app === null || existing.event === null) return;
-        if ((yield* declaredNames(existing.app)).has(existing.event)) return;
+        const stopped = yield* backend.unsubscribeEvent(request);
+        if (!stopped || existing === null || existing.app === null || existing.event === null)
+          return stopped;
+        if ((yield* declaredNames(existing.app)).has(existing.event)) return stopped;
         const answer = yield* rpc(existing.app, "events/unsubscribe", {
           name: existing.event,
           arguments: existing.arguments,
@@ -232,6 +233,7 @@ export const relayedEvents = (input: {
             "The app did not unsubscribe a relayed event; its deliveries to Executor are refused",
             { app: existing.app },
           );
+        return stopped;
       }),
   };
 };

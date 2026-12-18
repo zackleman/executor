@@ -42,7 +42,7 @@ import {
   ProductAnalytics,
 } from "@executor-js/hosted-server";
 import { recordRequestRejections, requestTiming } from "@executor-js/telemetry/http";
-import { appAddresses, hostedAppUi } from "@executor-js/hosted-server/app-ui";
+import { appAddresses, appLaunchPath, hostedAppUi } from "@executor-js/hosted-server/app-ui";
 import { appSignInCallbackPath } from "apps/ui/auth";
 import {
   AppUiApi,
@@ -57,7 +57,7 @@ import {
   serverIdentityResponse,
 } from "@executor-js/utils/server-identity";
 import { HttpApiBuilder } from "effect/http-api";
-import { appUiBaseUrl } from "../contracts/config.ts";
+import { appUiBaseUrl, appUiFrameAncestors } from "../contracts/config.ts";
 import { catalogFeedSetting } from "@executor-js/catalog/contracts";
 import { type HostEgress } from "@executor-js/utils/url-policy";
 import { Config, Effect, Layer, Option, Queue } from "effect";
@@ -148,7 +148,10 @@ export const selfHostRouteMap = <DashboardE, DashboardR>(options: {
     });
     const addresses = appAddresses(auth.origin, yield* appUiBaseUrl(auth.origin));
     const executor = yield* Effect.flatten(HostedExecutor).pipe(Effect.provide(executorServices));
-    const appUi = hostedAppUi(addresses, undefined, options.appsHost?.ui(executor));
+    const appUi = hostedAppUi(addresses, {
+      frameAncestors: yield* appUiFrameAncestors,
+      ...(options.appsHost === undefined ? {} : { appsHost: options.appsHost.ui(executor) }),
+    });
     const appView = Layer.succeed(
       HostedExecutor,
       Effect.succeed(options.appsHost?.view(executor) ?? executor),
@@ -284,6 +287,7 @@ export const selfHostRouteMap = <DashboardE, DashboardR>(options: {
         Layer.provide(appUi.sessionAccess.combine(appServices).layer),
       ),
       HttpRouter.add("GET", appSignInCallbackPath, appUi.callback),
+      HttpRouter.add("GET", appLaunchPath, appUi.launch),
       HttpRouter.add("GET", "/_executor/assets/:version/*", appUi.asset),
       HttpRouter.add("GET", "/_executor/version", appUi.versions),
       HttpRouter.add("GET", appMenuBarRoute, appUi.menuBar),
@@ -307,12 +311,14 @@ export const selfHostRouteMap = <DashboardE, DashboardR>(options: {
     const apps =
       options.appsHost === undefined
         ? appsToday
-        : options.appsHost.forward(
-            executor,
-            appUi.address,
-            yield* Layer.build(Layer.mergeAll(auth.appSessions, executorServices, appView)),
-            yield* Layer.build(Layer.mergeAll(auth.appSessions, executorServices)),
-          )(appsToday);
+        : options.appsHost
+            .forward(
+              executor,
+              appUi.address,
+              yield* Layer.build(Layer.mergeAll(auth.appSessions, executorServices, appView)),
+              yield* Layer.build(Layer.mergeAll(auth.appSessions, executorServices)),
+            )(appsToday)
+            .pipe(Effect.map(appUi.framed));
     const product = yield* HttpRouter.toHttpEffect(productRoutes).pipe(
       Effect.provideService(Layer.CurrentMemoMap, yield* Layer.makeMemoMap),
       Effect.map((handler) =>

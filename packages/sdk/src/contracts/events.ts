@@ -350,7 +350,7 @@ export interface ExecutorEvents {
     | CredentialsError
   >;
   /** Stop the subscription with this key. Repeating it succeeds. */
-  readonly unsubscribe: (key: EventSubscriptionKey) => Effect.Effect<void, StorageError>;
+  readonly unsubscribe: (key: EventSubscriptionKey) => Effect.Effect<boolean, StorageError>;
   /**
    * The Standard Webhooks secret another system signs a relayed event's deliveries to this
    * subscription with: derived from the subscriber's own secret and the subscription, so it changes

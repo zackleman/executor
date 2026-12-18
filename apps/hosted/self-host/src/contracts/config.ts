@@ -1,4 +1,4 @@
-import { AppUiBaseUrl } from "@executor-js/hosted-server/app-ui/contracts";
+import { AppUiBaseUrl, AppUiFrameAncestors } from "@executor-js/hosted-server/app-ui/contracts";
 import { Config, Effect, Option, Schema } from "effect";
 
 export const dataDirectory = Config.NonEmptyString("EXECUTOR_DATA_DIR").pipe(
@@ -15,6 +15,11 @@ export const appUiBaseUrl = (dashboardOrigin: string) =>
     dashboard.hostname = "localhost";
     return yield* Schema.decodeUnknownEffect(AppUiBaseUrl)(dashboard.origin);
   });
+
+export const appUiFrameAncestors = Config.schema(
+  AppUiFrameAncestors,
+  "EXECUTOR_APP_UI_FRAME_ANCESTORS",
+).pipe(Config.withDefault([]));
 
 export const allowPrivateAppFetch = Config.Boolean("EXECUTOR_APPS_ALLOW_PRIVATE_FETCH").pipe(
   Config.withDefault(false),

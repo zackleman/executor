@@ -2,6 +2,7 @@ import { recordUnclassifiedRefusals, requestServices } from "@executor-js/hosted
 import { previewActivity } from "./infrastructure/preview-activity.ts";
 import { previewLifetime } from "./infrastructure/test-stage-expiry.ts";
 import {
+  appLaunchPath,
   appSessionCookie,
   hostedAppUi,
   appAddresses,
@@ -69,6 +70,7 @@ export const appPagesRuntime = Effect.gen(function* () {
   const notFound = HttpServerResponse.empty({ status: 404 });
   const protectedRoutes = Layer.mergeAll(
     HttpRouter.add("GET", appSignInCallbackPath, appUi.callback),
+    HttpRouter.add("GET", appLaunchPath, appUi.launch),
     HttpRouter.add("GET", "/_executor/assets/:version/*", appUi.asset),
     HttpRouter.add("GET", "/_executor/version", appUi.versions),
     HttpRouter.add("GET", appMenuBarRoute, appUi.menuBar),

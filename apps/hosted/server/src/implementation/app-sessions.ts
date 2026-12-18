@@ -7,6 +7,7 @@ import { Clock, Effect, Redacted, Result, Schema } from "effect";
 import {
   AppUiAttempt,
   AppUiGrant,
+  AppUiLaunch,
   AppUiRecord,
   AppUiSession,
   HostedAppSessions,
@@ -45,7 +46,14 @@ const Client = Schema.Struct({
   clientDiscoveryId: Schema.optional(Schema.NullOr(Schema.String)),
   disabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
-const sessionLimitMs = 7 * 24 * 60 * 60_000;
+const Key = Schema.Struct({
+  referenceId: Schema.String,
+  enabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  remaining: Schema.optional(Schema.NullOr(Schema.Number)),
+  expiresAt: Schema.optional(Schema.NullOr(Schema.Date)),
+});
+const hour = 60 * 60_000;
+const sessionLimitMs = 7 * 24 * hour;
 const Organization = Schema.Struct({ id: OrganizationId, slug: OrganizationSlug });
 const Membership = Schema.Struct({ role: OrganizationRole });
 const Stored = Schema.Struct({ value: Schema.String, expiresAt: Schema.Date });
@@ -88,7 +96,7 @@ export const hostedAppSessions = (
         (byte) => byte.toString(16).padStart(2, "0"),
       ).join(""),
     );
-  const key = (kind: "attempt" | "grant" | "session", id: string) =>
+  const key = (kind: "attempt" | "grant" | "launch" | "session", id: string) =>
     `executor-app-ui:v1:${kind}:${id}`;
   const put = (identifier: string, value: typeof AppUiRecord.Type, expiresAt: Date) =>
     Schema.encodeEffect(recordJson)(value).pipe(
@@ -181,9 +189,47 @@ export const hostedAppSessions = (
     target: Pick<AppUiTarget, "organization">,
   ) =>
     Effect.gen(function* () {
-      return typeof from === "string"
-        ? yield* signInSession(from, user)
-        : yield* oauthGrant(from.grant, user, target);
+      if (typeof from === "string") return yield* signInSession(from, user);
+      if ("grant" in from) return yield* oauthGrant(from.grant, user, target);
+      return yield* apiKey(from.id, user);
+    });
+  const apiKey = (id: string, user: typeof Principal.Type.userId) =>
+    Effect.gen(function* () {
+      const row = yield* query(() =>
+        context.adapter.findOne({
+          model: "apikey",
+          where: [{ field: "id", value: id }],
+          select: Object.keys(Key.fields),
+        }),
+      );
+      if (row === null) return yield* refuse("revoked", new UiUnauthorized());
+      const key = yield* Schema.decodeUnknownEffect(Key)(row).pipe(Effect.mapError(unavailable));
+      if (key.referenceId !== user) return yield* refuse("wrong_resource", new UiUnauthorized());
+      if (key.enabled === false || (key.remaining ?? null) !== null)
+        return yield* refuse("revoked", new UiUnauthorized());
+      const now = yield* Clock.currentTimeMillis;
+      const expiresAt = key.expiresAt ?? new Date(now + sessionLimitMs);
+      if (expiresAt.getTime() <= now) return yield* refuse("expired", new UiUnauthorized());
+      return { expiresAt, impersonatedBy: undefined };
+    });
+  const open = (
+    target: AppUiTarget,
+    parent: AppUiParent,
+    user: typeof Principal.Type.userId,
+    parentExpiresAt: Date,
+    lifetime: number,
+  ) =>
+    Effect.gen(function* () {
+      const token = yield* nonce;
+      const expiresAt = new Date(
+        Math.min(parentExpiresAt.getTime(), (yield* Clock.currentTimeMillis) + lifetime),
+      );
+      yield* put(
+        key("session", yield* digest(token)),
+        { kind: "session", target, parent, user },
+        expiresAt,
+      );
+      return { token, expiresAt };
     });
   const membership = (
     user: typeof Principal.Type.userId,
@@ -303,16 +349,35 @@ export const hostedAppSessions = (
         yield* Effect.all([read(attemptKey, true), read(grantKey, true)], {
           concurrency: "unbounded",
         });
-        const token = yield* nonce;
-        const expiresAt = new Date(
-          Math.min(session.expiresAt.getTime(), (yield* Clock.currentTimeMillis) + sessionLimitMs),
+        const opened = yield* open(
+          target,
+          grant.parent,
+          grant.user,
+          session.expiresAt,
+          sessionLimitMs,
         );
+        return { ...opened, returnTo: attempt.returnTo };
+      }),
+    launch: (target, user, from) =>
+      Effect.gen(function* () {
+        const code = yield* nonce;
         yield* put(
-          key("session", yield* digest(token)),
-          { kind: "session", target, parent: grant.parent, user: grant.user },
-          expiresAt,
+          key("launch", yield* digest(code)),
+          { kind: "launch", target, parent: from, user },
+          new Date((yield* Clock.currentTimeMillis) + 60_000),
         );
-        return { token, returnTo: attempt.returnTo, expiresAt };
+        return code;
+      }),
+    redeem: (target, code) =>
+      Effect.gen(function* () {
+        const launch = yield* read(key("launch", yield* digest(code)), true);
+        if (!Schema.is(AppUiLaunch)(launch) || !sameTarget(launch.target, target))
+          return yield* refuse("wrong_resource", new UiUnauthorized());
+        const [login] = yield* inOrder(
+          parent(launch.parent, launch.user, target),
+          membership(launch.user, target),
+        );
+        return yield* open(target, launch.parent, launch.user, login.expiresAt, hour);
       }),
     current: (target, token) =>
       Effect.gen(function* () {

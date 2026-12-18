@@ -340,7 +340,7 @@ export const hostedMcpBackend = Effect.gen(function* () {
     unsubscribeEvent: ({ key }) =>
       Effect.gen(function* () {
         const { principal } = yield* subscriber;
-        yield* (yield* sdk).events.unsubscribe({ ...key, principal });
+        return yield* (yield* sdk).events.unsubscribe({ ...key, principal });
       }).pipe((work) => observe("unsubscribeEvent", work)),
     eventDefinitions: () =>
       Effect.gen(function* () {

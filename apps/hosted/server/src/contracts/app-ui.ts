@@ -19,10 +19,10 @@ import {
 import { NewFormatReturnPath } from "@executor-js/apps-host/contracts/return-path";
 import { GrantId } from "@executor-js/mcp-auth/grants";
 import { UiFailed, UiForbidden, UiUnauthorized } from "apps/ui/contracts";
-import { Context, type Effect, Schema } from "effect";
+import { Context, type Effect, Schema, SchemaTransformation } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api";
 import { Principal } from "./auth.ts";
-import { DesktopReadable } from "./authorization.ts";
+import { DesktopReadable, RequiredAction } from "./authorization.ts";
 import {
   OrganizationForbidden,
   OrganizationId,
@@ -52,6 +52,31 @@ export const AppUiBaseUrl = Schema.String.check(
   }),
 ).pipe(Schema.brand("AppUiBaseUrl"));
 export type AppUiBaseUrl = typeof AppUiBaseUrl.Type;
+export const AppUiFrameAncestor = Schema.String.check(
+  Schema.makeFilter((value) => {
+    const origin = value.replace(/^(https?:\/\/)\*\./u, "$1");
+    const url = URL.parse(origin);
+    const local = url?.hostname === "localhost" || url?.hostname.endsWith(".localhost");
+    return url !== null &&
+      url.origin === origin &&
+      /^[a-z0-9.-]+$/u.test(url.hostname) &&
+      (url.protocol === "https:" || (url.protocol === "http:" && local)) &&
+      (origin === value || local || url.hostname.includes("."))
+      ? true
+      : "Each frame ancestor must be an origin such as https://app.example.com or https://*.example.com, with no path. Plain http is allowed only for localhost.";
+  }),
+).pipe(Schema.brand("AppUiFrameAncestor"));
+export type AppUiFrameAncestor = typeof AppUiFrameAncestor.Type;
+export const AppUiFrameAncestors = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Array(AppUiFrameAncestor),
+    SchemaTransformation.transform({
+      decode: (value: string): ReadonlyArray<string> =>
+        value.split(/[\s,]+/u).filter((origin) => origin !== ""),
+      encode: (origins: ReadonlyArray<string>) => origins.join(" "),
+    }),
+  ),
+);
 export const AppUiHostnameLabel = Schema.String.check(
   Schema.isMaxLength(63),
   Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u),
@@ -105,11 +130,18 @@ export const AppUiAttempt = Schema.Struct({
 export const AppUiParent = Schema.Union([
   Principal.fields.sessionId,
   Schema.Struct({ grant: GrantId }),
+  Schema.Struct({ kind: Schema.Literal("apiKey"), id: Schema.String }),
 ]);
 export type AppUiParent = typeof AppUiParent.Type;
 export const AppUiGrant = Schema.Struct({
   kind: Schema.Literal("grant"),
   request: AppSignInId,
+  target: AppUiTarget,
+  parent: AppUiParent,
+  user: Principal.fields.userId,
+});
+export const AppUiLaunch = Schema.Struct({
+  kind: Schema.Literal("launch"),
   target: AppUiTarget,
   parent: AppUiParent,
   user: Principal.fields.userId,
@@ -120,7 +152,8 @@ export const AppUiSession = Schema.Struct({
   parent: AppUiParent,
   user: Principal.fields.userId,
 });
-export const AppUiRecord = Schema.Union([AppUiAttempt, AppUiGrant, AppUiSession]);
+export const AppUiRecord = Schema.Union([AppUiAttempt, AppUiGrant, AppUiLaunch, AppUiSession]);
+export const appLaunchPath = "/_executor/auth/launch";
 
 export class HostedAppSessions extends Context.Service<
   HostedAppSessions,
@@ -155,6 +188,18 @@ export class HostedAppSessions extends Context.Service<
       parent: AppUiParent,
       user: Principal["userId"],
     ) => Effect.Effect<typeof AppSignInCode.Type, UiFailed>;
+    readonly launch: (
+      target: AppUiTarget,
+      user: Principal["userId"],
+      parent: AppUiParent,
+    ) => Effect.Effect<typeof AppSignInCode.Type, UiFailed>;
+    readonly redeem: (
+      target: AppUiTarget,
+      code: typeof AppSignInCode.Type,
+    ) => Effect.Effect<
+      { readonly token: typeof AppSignInCode.Type; readonly expiresAt: Date },
+      UiUnauthorized | UiForbidden | UiFailed
+    >;
     readonly complete: (
       target: AppUiTarget,
       request: AppSignInId,
@@ -195,20 +240,21 @@ export const AppSignInRefused = ApiError.define({
 });
 export type AppSignInRefused = typeof AppSignInRefused.Type;
 
+const locationErrors = [
+  OrganizationForbidden,
+  StorageError,
+  AppNotFound,
+  AppNotDeployed,
+  VersionNotFound,
+  AppUiAddressInvalid,
+  AppUiUnavailable,
+];
 export const HostedAppUi = HttpApiGroup.make("appUi")
   .add(
     HttpApiEndpoint.get("location", "/api/organizations/:organization/apps/:app/ui", {
       params: { organization: OrganizationReference, app: AppId },
       success: AppUiLocation,
-      error: [
-        OrganizationForbidden,
-        StorageError,
-        AppNotFound,
-        AppNotDeployed,
-        VersionNotFound,
-        AppUiAddressInvalid,
-        AppUiUnavailable,
-      ],
+      error: locationErrors,
     })
       .annotate(
         OpenApi.Description,
@@ -249,6 +295,19 @@ export const HostedAppUi = HttpApiGroup.make("appUi")
         "Approve a pending private app sign-in for a native client. A web view that opens an app page is sent to /app-auth?request=…; the client passes that request here with its OAuth access token and loads the returned location in the same web view, which then holds the app session. Needs an OAuth grant with full access; cookies and API keys are refused.",
       )
       .annotate(OpenApi.Override, { security: [{ oauth: ["executor"] }] })
+      .middleware(RequireOrganization),
+  )
+  .add(
+    HttpApiEndpoint.post("launch", "/api/organizations/:organization/apps/:app/ui/launch", {
+      params: { organization: OrganizationReference, app: AppId },
+      success: AppUiLocation,
+      error: locationErrors,
+    })
+      .annotate(
+        OpenApi.Description,
+        "Get a one-time link that opens the private app page signed in as the caller, for a browser with no Executor session, such as an embedded web view. The link works once, within 60 seconds; the page's session then lasts at most an hour, and ends sooner when the credential that made this call is revoked. Needs a browser session or an API key; an OAuth token is refused. Answers as location does when the app has no page address. Treat the link as a password: never log or share it.",
+      )
+      .annotate(RequiredAction, "data")
       .middleware(RequireOrganization),
   );
 export const HostedAppUiApi = HttpApi.make("executor-hosted")
