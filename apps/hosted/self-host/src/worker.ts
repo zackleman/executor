@@ -63,6 +63,7 @@ import { SqlClient } from "effect/sql";
 import skills from "executor:skills";
 import newFormatReference from "executor:new-format-reference";
 import dashboard from "executor:dashboard";
+import { databaseStartParams } from "./implementation/database-upkeep.ts";
 import pgliteWasmModule from "executor:pglite.wasm";
 import initdbWasmModule from "executor:initdb.wasm";
 import pgliteData from "executor:pglite.data";
@@ -136,6 +137,7 @@ const prepare = (state: DurableObjectState, env: Environment) =>
           pgliteWasmModule,
           initdbWasmModule,
           fsBundle: new Blob([pgliteData]),
+          startParams: [...PGlite.defaultStartParams, ...databaseStartParams],
           parsers: { 1082: (value) => value, 1114: (value) => value },
         });
         await pg.waitReady;
