@@ -7,6 +7,7 @@ import {
   startupAppsHostContractRebuild,
 } from "@executor-js/app-management/data-steps";
 import { SelfHostAuth, selfHostAuth } from "../auth.ts";
+import { checkpointDatabase, compactToolSearch, vacuumToolSearch } from "./database-upkeep.ts";
 import { SelfHostMemberDeparted, type MemberDeparted } from "./member-departure.ts";
 import {
   appsHostPlane,
@@ -210,6 +211,19 @@ export const selfHostExecutorServices = <E, R, E1 = never, R1 = never, E2 = neve
           ...(appsHostContractRebuild === undefined ? {} : { appsHostContractRebuild }),
         },
         "private_hosted",
+      );
+      yield* compactToolSearch.pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Tool search compaction failed", cause)),
+      );
+      yield* Effect.forkScoped(
+        checkpointDatabase.pipe(
+          repeatEvery("30 seconds", "Database checkpoint failed", { logCause: true }),
+        ),
+      );
+      yield* Effect.forkScoped(
+        vacuumToolSearch.pipe(
+          repeatEvery("1 hour", "Tool search vacuum failed", { logCause: true }),
+        ),
       );
       yield* Effect.forkScoped(
         expireIdleAgentGrants(auth.agentGrants).pipe(
