@@ -140,6 +140,9 @@ export const connectionChoices = (
     ),
   );
 
+// external: Postgres runs the parts of a union all in order and stops at the limit, so an app's unnamed
+// calls, and then the next app, are looked up once its named tools run out. Looked up every time, the
+// calls deleted there are read again for each tool, since self-host never vacuums this table.
 const Tool = Schema.Struct({
   id: Schema.String,
   at: Schema.Number,
@@ -171,7 +174,7 @@ export const appChoices = (
             (select ${columns} from hosted_tool_calls
               where organization_id = ${organization} and app_id > walk.app_id
               order by app_id, tool, started_at desc limit 1)
-          ) candidates order by app_id, tool limit 1) next
+          ) candidates limit 1) next
         where walk.step < ${size}
       )
       select walk.app_id as id, ${micros(sql)}, walk.app_name as name, walk.tool

@@ -1,7 +1,7 @@
 diff --git a/apps/hosted/server/src/implementation/tool-call-log-choices.ts b/apps/hosted/server/src/implementation/tool-call-log-choices.ts
 --- a/apps/hosted/server/src/implementation/tool-call-log-choices.ts
 +++ b/apps/hosted/server/src/implementation/tool-call-log-choices.ts
-@@ -164,11 +164,6 @@
+@@ -167,11 +167,6 @@
                order by tool, started_at desc limit 1)
              union all
              (select ${columns} from hosted_tool_calls
@@ -12,4 +12,4 @@ diff --git a/apps/hosted/server/src/implementation/tool-call-log-choices.ts b/ap
 -            (select ${columns} from hosted_tool_calls
                where organization_id = ${organization} and app_id > walk.app_id
                order by app_id, tool, started_at desc limit 1)
-           ) candidates order by app_id, tool limit 1) next
+           ) candidates limit 1) next
