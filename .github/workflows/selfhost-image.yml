@@ -1,6 +1,7 @@
 # Builds the self-host image from this branch: release 2.0.0-beta.94 plus
 # EXECUTOR_APP_UI_FRAME_ANCESTORS, appUi.launch, MCP Events discovery and
-# beta.114's tool call log pruning (UsefulSoftwareCo/executor#2752) and database upkeep.
+# beta.114's tool call log pruning (UsefulSoftwareCo/executor#2752) and Activity filters (#2762), and
+# database upkeep.
 # Every push republishes VERSION, so bump it with any change to the image.
 name: self-host image
 on:
@@ -11,7 +12,7 @@ permissions:
   contents: read
   packages: write
 env:
-  VERSION: 2.0.0-beta.94-frame.3
+  VERSION: 2.0.0-beta.94-frame.4
 jobs:
   image:
     runs-on: ubuntu-latest
