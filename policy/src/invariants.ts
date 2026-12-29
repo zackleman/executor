@@ -2289,6 +2289,31 @@ export const invariants = {
       "The list returns the same rows whichever SQL selects them; what differs is the plan Postgres caches for a statement shared by every filter combination, which shows only as timeouts on an organization with millions of calls, a size no test can build.",
     imports: ["../src/implementation/tool-call-log-matching.ts"],
   },
+  "activity-filter-choices-match-the-calls": {
+    file: "apps/hosted/server/test/tool-call-log-choices.test.ts",
+    rule: "Activity offers as filters exactly the members, apps, agents and connections with a call in the range that the viewer may see, latest first, each named as its latest call names it, though the reads step through indexes instead of reading every call.",
+    whyNoSurface:
+      "Activity shows the choices, but only many combinations of missing tools, sources, members who left, other organizations and old calls show that a step through an index skipped none.",
+    imports: [
+      "../../../../packages/fumadb-effect/src/implementation/pglite.ts",
+      "../src/implementation/tool-call-log-choices.ts",
+      "../src/implementation/tool-call-log-migration.ts",
+    ],
+  },
+  "tool-call-pruning-keeps-thirty-days": {
+    file: "apps/hosted/server/test/tool-call-log-prune.test.ts",
+    rule: "Clearing old tool calls deletes every call that started more than 30 days ago, with its accounts, and no newer call, however many of them started at the same moment.",
+    whyNoSurface:
+      "Calls are only ever recorded at the present time, so no surface can hold one near the 30 day limit.",
+    imports: ["../testing/tool-call-log-prune.ts"],
+  },
+  "tool-call-pruning-lets-requests-run": {
+    file: "apps/hosted/server/test/tool-call-log-prune.test.ts",
+    rule: "Clearing old tool calls reads only about as many calls as it deletes, even in a database with no planner statistics, and a request that arrives while it runs is answered after at most one small batch.",
+    whyNoSurface:
+      "Self-host answers every request on the thread that deletes, so the wait only shows in a log of many calls older than 30 days, which no surface stores.",
+    imports: ["../testing/tool-call-log-prune.ts", "@executor-js/sdk/tool-call-log"],
+  },
   "package-bundles-content-addressed": {
     file: "packages/app-atproto/test/package-registry.test.ts",
     rule: "A package bundle packed from the same files in any order has the same bytes, CID and sha256 integrity, and changing any single byte of a bundle makes it fail verification against its CID and integrity.",
