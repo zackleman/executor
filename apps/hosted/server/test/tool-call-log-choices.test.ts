@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { property, tests } from "@executor-js/lab";
 import { Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
+import { TestClock } from "effect/testing";
 import { pgliteLayer } from "../../../../packages/fumadb-effect/src/implementation/pglite.ts";
 import {
   agentChoices,
@@ -37,12 +38,7 @@ interface Row extends Call {
 const stored = (calls: ReadonlyArray<Call>): ReadonlyArray<Row> =>
   calls.map((call, index) => ({
     ...call,
-    user:
-      call.source !== null
-        ? ownerOf[call.source]
-        : call.user === "left" && call.organization === "here"
-          ? "ada"
-          : call.user,
+    user: call.source !== null ? ownerOf[call.source] : call.user,
     at: start + (call.old ? -day : 0) + index * 1000,
     name: `at ${index}`,
   }));
@@ -63,8 +59,11 @@ const named = (rows: ReadonlyArray<unknown>) =>
 
 tests(declarations, {
   "same-as-reading-every-call": property(
-    { calls: Schema.Array(Call).check(Schema.isBetweenLength(0, 40)) },
-    ({ calls }) =>
+    {
+      calls: Schema.Array(Call).check(Schema.isBetweenLength(0, 40)),
+      step: Schema.Literals([1, 4, 100]),
+    },
+    ({ calls, step }) =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         yield* sql`create table organization (id text primary key)`;
@@ -90,24 +89,26 @@ tests(declarations, {
 
         const scope = { organization: "here", since };
         const visible = rows.filter((row) => row.organization === "here" && row.at >= start);
-        expect(named(yield* memberChoices(sql, scope))).toEqual(latest(visible, (row) => row.user));
-        expect(named(yield* appChoices(sql, scope))).toEqual(latest(visible, (row) => row.app));
-        expect(named(yield* agentChoices(sql, scope, null))).toEqual(
+        expect(named(yield* memberChoices(sql, scope, step))).toEqual(
+          latest(visible, (row) => row.user),
+        );
+        expect(named(yield* appChoices(sql, scope, step))).toEqual(
+          latest(visible, (row) => row.app),
+        );
+        expect(named(yield* agentChoices(sql, scope, step))).toEqual(
           latest(visible, (row) => row.source),
         );
-        expect(named(yield* connectionChoices(sql, scope))).toEqual(
+        expect(named(yield* connectionChoices(sql, scope, step))).toEqual(
           latest(visible, (row) => row.connection),
         );
 
         const mine = visible.filter((row) => row.user === "ada");
-        const own = ownChoices(sql, scope, "ada");
-        expect(named(yield* own.members)).toEqual(latest(mine, (row) => row.user));
-        expect(named(yield* own.apps)).toEqual(latest(mine, (row) => row.app));
-        expect(named(yield* own.connections)).toEqual(latest(mine, (row) => row.connection));
-        expect(named(yield* agentChoices(sql, scope, "ada"))).toEqual(
-          latest(mine, (row) => row.source),
-        );
-      }).pipe(Effect.provide(pgliteLayer())),
-    { runs: 4 },
+        const own = yield* ownChoices(sql, scope, "ada", step);
+        expect(named(own.members)).toEqual(latest(mine, (row) => row.user));
+        expect(named(own.apps)).toEqual(latest(mine, (row) => row.app));
+        expect(named(own.connections)).toEqual(latest(mine, (row) => row.connection));
+        expect(named(own.agents)).toEqual(latest(mine, (row) => row.source));
+      }).pipe(TestClock.withLive, Effect.provide(pgliteLayer())),
+    { runs: 6 },
   ),
 });
