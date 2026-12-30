@@ -1,6 +1,6 @@
 import { expect } from "@effect/vitest";
 import { property, tests } from "@executor-js/lab";
-import { Effect, Schema } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
 import { pgliteLayer } from "../../../../packages/fumadb-effect/src/implementation/pglite.ts";
@@ -49,20 +49,25 @@ const at = (minute: number) => new Date(start + minute * 60_000).toISOString();
 const idOf = (index: number) => `call_${String((index * 7) % 30).padStart(14, "0")}`;
 const Ids = Schema.Array(Schema.Struct({ id: Schema.String }));
 
+const database = Effect.gen(function* () {
+  const sql = Context.get(yield* Layer.build(pgliteLayer()), SqlClient.SqlClient);
+  yield* sql`create table organization (id text primary key)`;
+  yield* sql`create table "user" (id text primary key)`;
+  yield* migrateToolCallLog.pipe(Effect.provideService(SqlClient.SqlClient, sql));
+  yield* sql`insert into organization values ('here'), ('elsewhere')`;
+  yield* sql`insert into "user" values ('ada'), ('ben')`;
+  return sql;
+}).pipe(TestClock.withLive);
+
 tests(declarations, {
   "finds-what-one-query-finds": property(
     {
       calls: Schema.Array(Call).check(Schema.isBetweenLength(0, 30)),
-      asked: Schema.Array(Asked).check(Schema.isBetweenLength(40, 40)),
+      asked: Schema.Array(Asked).check(Schema.isBetweenLength(1, 8)),
     },
-    ({ calls, asked }) =>
+    ({ calls, asked }, { setup: sql }) =>
       Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`create table organization (id text primary key)`;
-        yield* sql`create table "user" (id text primary key)`;
-        yield* migrateToolCallLog;
-        yield* sql`insert into organization values ('here'), ('elsewhere')`;
-        yield* sql`insert into "user" values ('ada'), ('ben')`;
+        yield* sql`truncate hosted_tool_calls cascade`;
         for (const [index, call] of calls.entries()) {
           const waiting = call.status === "awaiting-approval";
           yield* sql`insert into hosted_tool_calls (id, organization_id, user_id, source, source_id,
@@ -110,7 +115,7 @@ tests(declarations, {
           const found = yield* findCalls(sql, input, { after: cursor, wanted }, steps);
           expect(found.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
         }
-      }).pipe(TestClock.withLive, Effect.provide(pgliteLayer())),
-    { runs: 4 },
+      }).pipe(TestClock.withLive),
+    { setup: database, runs: 40 },
   ),
 });
