@@ -1,7 +1,7 @@
 import { type App, AppId, Cursor, RequestInvalid, StorageError } from "@executor-js/sdk/core";
 import { Clock, Effect, Option, Schema } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
-import { SqlError, type Statement } from "effect/sql";
+import { SqlError } from "effect/sql";
 import { HostedApi } from "../contracts/api.ts";
 import { CurrentUserId } from "../contracts/auth.ts";
 import { HostedExecutor } from "../contracts/executor.ts";
@@ -12,7 +12,6 @@ import {
   ToolCallSource,
   ToolCallStatus,
   toolCallCountLimit,
-  toolCallFilterChoices,
   toolCallPage,
   type ToolCall,
   type ToolCallQuery,
@@ -27,6 +26,13 @@ import {
   callScope,
   callStatus,
 } from "./tool-call-log-matching.ts";
+import {
+  agentChoices,
+  appChoices,
+  connectionChoices,
+  memberChoices,
+  ownChoices,
+} from "./tool-call-log-choices.ts";
 import { toolCallRetentionDays } from "./tool-call-log.ts";
 
 const rangeMillis: Record<ToolCallRange, number> = {
@@ -52,6 +58,15 @@ const viewer = Effect.gen(function* () {
   };
 });
 
+const readFailure = (error: unknown) =>
+  SqlError.isSqlError(error)
+    ? Schema.is(SqlError.StatementTimeoutError)(error.reason)
+      ? new ToolCallLogBusy()
+      : new StorageError()
+    : Schema.is(StorageError)(error)
+      ? error
+      : new StorageError();
+
 const bounded = <A, R>(read: Effect.Effect<A, SqlError.SqlError | Schema.SchemaError, R>) =>
   Effect.gen(function* () {
     const sql = yield* policyDatabase;
@@ -61,17 +76,7 @@ const bounded = <A, R>(read: Effect.Effect<A, SqlError.SqlError | Schema.SchemaE
         Effect.andThen(read),
       ),
     );
-  }).pipe(
-    Effect.mapError((error) =>
-      SqlError.isSqlError(error)
-        ? Schema.is(SqlError.StatementTimeoutError)(error.reason)
-          ? new ToolCallLogBusy()
-          : new StorageError()
-        : Schema.is(StorageError)(error)
-          ? error
-          : new StorageError(),
-    ),
-  );
+  }).pipe(Effect.mapError(readFailure));
 
 const CursorParts = Schema.Struct({
   startedAt: Schema.String.check(
@@ -347,60 +352,33 @@ const listCalls = (query: ToolCallQuery) =>
   });
 
 const Choice = Schema.Struct({ id: Schema.String, name: NullableString });
+const FilterChoices = Schema.Struct({
+  members: Schema.Array(
+    Schema.Struct({ ...Choice.fields, email: NullableString, image: NullableString }),
+  ),
+  apps: Schema.Array(Schema.Struct({ id: AppId, name: Schema.String })),
+  agents: Schema.Array(
+    Schema.Struct({ ...Choice.fields, source: ToolCallSource, icon: NullableString }),
+  ),
+  connections: Schema.Array(Choice),
+});
 const listFilters = (range: ToolCallRange | undefined) =>
   Effect.gen(function* () {
     const access = yield* viewer;
     const sql = yield* policyDatabase;
     const now = yield* Clock.currentTimeMillis;
     const since = new Date(now - rangeMillis[range ?? "7d"]).toISOString();
-    const visible: Statement.Fragment = sql`c.organization_id = ${access.organization}
-      and (${access.own}::text is null or c.user_id = ${access.own})
-      and c.started_at >= ${since}::timestamptz`;
-    const read = Effect.gen(function* () {
-      const members = yield* sql`select c.user_id as id,
-          (array_agg(c.user_name order by c.started_at desc))[1] as name,
-          max(case when m.id is null then null else u.email end) as email,
-          max(case when m.id is null then null else u.image end) as image
-        from hosted_tool_calls c left join "user" u on u.id = c.user_id
-        left join member m on m."organizationId" = c.organization_id and m."userId" = c.user_id
-        where ${visible} and c.user_id is not null
-        group by c.user_id order by max(c.started_at) desc limit ${toolCallFilterChoices}`;
-      const apps = yield* sql`select c.app_id as id,
-          (array_agg(c.app_name order by c.started_at desc))[1] as name
-        from hosted_tool_calls c where ${visible}
-        group by c.app_id order by max(c.started_at) desc limit ${toolCallFilterChoices}`;
-      const agents = yield* sql`select a.source, a.id, a.name,
-          (select oc.icon from "mcpGrant" g join "oauthClient" oc on oc."clientId" = g."clientId"
-            where a.source = 'agent' and g.id = a.id) as icon
-        from (select c.source, c.source_id as id,
-            (array_agg(c.source_name order by c.started_at desc))[1] as name,
-            max(c.started_at) as latest
-          from hosted_tool_calls c where ${visible} and c.source_id is not null
-          group by c.source, c.source_id order by max(c.started_at) desc
-          limit ${toolCallFilterChoices}) a
-        order by a.latest desc`;
-      const connections = yield* sql`select c.connection_id as id,
-          (array_agg(c.connection_name order by c.started_at desc))[1] as name
-        from hosted_tool_calls c where ${visible} and c.connection_id is not null
-        group by c.connection_id order by max(c.started_at) desc limit ${toolCallFilterChoices}`;
-      return {
-        members: yield* Schema.decodeUnknownEffect(
-          Schema.Array(
-            Schema.Struct({ ...Choice.fields, email: NullableString, image: NullableString }),
-          ),
-        )(members),
-        apps: yield* Schema.decodeUnknownEffect(
-          Schema.Array(Schema.Struct({ id: AppId, name: Schema.String })),
-        )(apps),
-        agents: yield* Schema.decodeUnknownEffect(
-          Schema.Array(
-            Schema.Struct({ ...Choice.fields, source: ToolCallSource, icon: NullableString }),
-          ),
-        )(agents),
-        connections: yield* Schema.decodeUnknownEffect(Schema.Array(Choice))(connections),
-      };
-    });
-    const choices = yield* bounded(read);
+    const scope = { organization: access.organization, since };
+    const choices = yield* (
+      access.own === null
+        ? Effect.all({
+            members: memberChoices(sql, scope),
+            apps: appChoices(sql, scope),
+            agents: agentChoices(sql, scope),
+            connections: connectionChoices(sql, scope),
+          })
+        : ownChoices(sql, scope, access.own)
+    ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(FilterChoices)), Effect.mapError(readFailure));
     const usable = yield* usableApps(choices.apps.map(({ id }) => id));
     const named = namedFor(access.member, usable);
     const byName = (left: string | null, right: string | null) =>
