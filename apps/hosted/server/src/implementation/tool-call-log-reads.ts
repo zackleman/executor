@@ -18,7 +18,7 @@ import {
   type ToolCallRange,
 } from "../contracts/tool-call-log.ts";
 import { currentOwner } from "./access.ts";
-import { policyDatabase, visibleApps } from "./resource-policy.ts";
+import { policyDatabase, resourceAuthority, visibleApps } from "./resource-policy.ts";
 import { type CallMatch, type CallScope, callScope, callStatus } from "./tool-call-log-matching.ts";
 import {
   agentChoices,
@@ -306,6 +306,8 @@ const listCalls = (query: ToolCallQuery) =>
       return { page, runs, last, count };
     });
     const { page, runs, last, count } = yield* read.pipe(Effect.mapError(readFailure));
+    const authority = yield* resourceAuthority(access.organization, access.user);
+    if (authority.role === "member" && !access.member) return yield* new OrganizationForbidden();
     const usable = yield* usableApps(page.map((row) => row.app_id));
     const told = namedFor(access.member, usable);
     const runCalls = new Map(runs.map((run) => [run.id, run.calls]));
