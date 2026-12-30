@@ -2300,6 +2300,18 @@ export const invariants = {
       "../src/implementation/tool-call-log-migration.ts",
     ],
   },
+  "activity-list-steps-find-every-match": {
+    file: "apps/hosted/server/test/tool-call-log-walk.test.ts",
+    rule: "Activity's list finds the same calls, in the same order, as one query over the whole log would, for any filters, search and cursor, though it checks only a few calls in each statement.",
+    whyNoSurface:
+      "Activity shows the list, but only many combinations of filters, calls that started at the same moment and step sizes show that no step skipped or repeated a call.",
+    imports: [
+      "../../../../packages/fumadb-effect/src/implementation/pglite.ts",
+      "../src/implementation/tool-call-log-matching.ts",
+      "../src/implementation/tool-call-log-migration.ts",
+      "../src/implementation/tool-call-log-walk.ts",
+    ],
+  },
   "tool-call-pruning-keeps-thirty-days": {
     file: "apps/hosted/server/test/tool-call-log-prune.test.ts",
     rule: "Clearing old tool calls deletes every call that started more than 30 days ago, with its accounts, and no newer call, however many of them started at the same moment.",

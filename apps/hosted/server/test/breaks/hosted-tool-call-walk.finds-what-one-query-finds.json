@@ -1,0 +1,4 @@
+{
+  "fails": "assertion",
+  "why": "If a step starts after the last call's time instead of after the call itself, calls that started at the same moment are left out of the list."
+}

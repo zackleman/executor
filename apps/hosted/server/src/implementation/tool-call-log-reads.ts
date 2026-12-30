@@ -19,13 +19,7 @@ import {
 } from "../contracts/tool-call-log.ts";
 import { currentOwner } from "./access.ts";
 import { policyDatabase, visibleApps } from "./resource-policy.ts";
-import {
-  type CallMatch,
-  type CallScope,
-  callMatching,
-  callScope,
-  callStatus,
-} from "./tool-call-log-matching.ts";
+import { type CallMatch, type CallScope, callScope, callStatus } from "./tool-call-log-matching.ts";
 import {
   agentChoices,
   appChoices,
@@ -33,6 +27,7 @@ import {
   memberChoices,
   ownChoices,
 } from "./tool-call-log-choices.ts";
+import { findCalls } from "./tool-call-log-walk.ts";
 import { toolCallRetentionDays } from "./tool-call-log.ts";
 
 const rangeMillis: Record<ToolCallRange, number> = {
@@ -41,8 +36,6 @@ const rangeMillis: Record<ToolCallRange, number> = {
   "30d": 30 * 24 * 60 * 60_000,
 };
 const retentionMillis = toolCallRetentionDays * 24 * 60 * 60_000;
-
-const readTimeout = "5s";
 
 const viewer = Effect.gen(function* () {
   const organization = yield* CurrentOrganization;
@@ -67,17 +60,6 @@ const readFailure = (error: unknown) =>
       ? error
       : new StorageError();
 
-const bounded = <A, R>(read: Effect.Effect<A, SqlError.SqlError | Schema.SchemaError, R>) =>
-  Effect.gen(function* () {
-    const sql = yield* policyDatabase;
-    return yield* sql.withTransaction(
-      sql`set transaction isolation level repeatable read`.pipe(
-        Effect.andThen(sql`set local statement_timeout = '${sql.literal(readTimeout)}'`),
-        Effect.andThen(read),
-      ),
-    );
-  }).pipe(Effect.mapError(readFailure));
-
 const CursorParts = Schema.Struct({
   startedAt: Schema.String.check(
     Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u),
@@ -99,7 +81,6 @@ const Millis = Schema.NullOr(Schema.Number);
 const CallRow = Schema.Struct({
   id: ToolCallId,
   started_ms: Schema.Number,
-  started_text: Schema.String,
   user_id: NullableString,
   user_name: NullableString,
   user_email: NullableString,
@@ -196,10 +177,10 @@ const toCall = (row: CallRow, named: (app: AppId) => boolean): ToolCall => ({
   version: row.version_id,
 });
 
-const usableApps = (ids: ReadonlyArray<AppId>) =>
+const usableApps = (ids?: ReadonlyArray<AppId>) =>
   Effect.gen(function* () {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) {
+    const unique = ids === undefined ? undefined : [...new Set(ids)];
+    if (unique?.length === 0) {
       const none: ReadonlyArray<App> = [];
       return none;
     }
@@ -239,18 +220,7 @@ const listCalls = (query: ToolCallQuery) =>
     const named =
       pattern === null || !access.member
         ? null
-        : yield* bounded(
-            sql`select distinct c.app_id as id from hosted_tool_calls c
-              where ${callScope(sql, scope)} and c.started_at >= ${since}::timestamptz
-                and c.app_name ilike ${pattern}`.pipe(
-              Effect.flatMap(
-                Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: AppId }))),
-              ),
-            ),
-          ).pipe(
-            Effect.flatMap((rows) => usableApps(rows.map((row) => row.id))),
-            Effect.map((apps) => JSON.stringify(apps.map((app) => app.id))),
-          );
+        : JSON.stringify((yield* usableApps()).map((app) => app.id));
     const match: CallMatch =
       reference !== null
         ? { reference }
@@ -272,12 +242,22 @@ const listCalls = (query: ToolCallQuery) =>
                 ? undefined
                 : { ilikePattern: pattern, viewer: access.user, nameableAppsJson: named },
           };
-    const matching = callMatching(sql, { scope, now: nowText, match });
-    const listed = callMatching(sql, { scope, now: nowText, match, after: cursor });
+    const input = { scope, now: nowText, match };
     const read = Effect.gen(function* () {
+      const newest = yield* findCalls(sql, input, {
+        wanted: cursor === undefined ? toolCallCountLimit + 1 : limit + 1,
+        after: cursor,
+      });
+      const count =
+        cursor === undefined
+          ? newest.length
+          : (yield* findCalls(sql, input, { wanted: toolCallCountLimit + 1 })).length;
+      const listed = newest.slice(0, limit);
+      const last = newest.length > limit ? listed.at(-1) : undefined;
+      const ids = listed.map((call) => call.id);
+      if (ids.length === 0) return { page: [], runs: [], last, count };
       const rows = yield* sql`select c.id,
           (extract(epoch from c.started_at) * 1000)::float8 as started_ms,
-          to_char(c.started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as started_text,
           c.user_id, c.user_name, case when um.id is null then null else u.email end as user_email,
           case when um.id is null then null else u.image end as user_image,
           um.id is not null as user_member,
@@ -307,33 +287,25 @@ const listCalls = (query: ToolCallQuery) =>
         left join member um on um."organizationId" = c.organization_id and um."userId" = c.user_id
         left join "user" d on d.id = c.decided_by
         left join member dm on dm."organizationId" = c.organization_id and dm."userId" = c.decided_by
-        where ${listed}
-        order by c.started_at desc, c.id desc
-        limit ${limit + 1}`;
-      const decoded = yield* Schema.decodeUnknownEffect(Schema.Array(CallRow))(rows);
-      const page = decoded.slice(0, limit);
+        where ${sql.in("c.id", ids)} and (${callScope(sql, scope)}) is true
+        order by c.started_at desc, c.id desc`;
+      const page = yield* Schema.decodeUnknownEffect(Schema.Array(CallRow))(rows);
       const runIds = [...new Set(page.flatMap((row) => (row.run_id === null ? [] : [row.run_id])))];
       const runs =
         runIds.length === 0
           ? []
-          : yield* sql`select c.run_id as id, count(*)::int as calls from hosted_tool_calls c
-              where ${callScope(sql, scope)} and ${sql.in("c.run_id", runIds)}
-              group by c.run_id`.pipe(
+          : yield* sql`select run.id, (select count(*)::int from hosted_tool_calls c
+                where c.run_id = run.id and ${callScope(sql, scope)}) as calls
+              from jsonb_array_elements_text(${JSON.stringify(runIds)}::jsonb) run(id)`.pipe(
               Effect.flatMap(
                 Schema.decodeUnknownEffect(
                   Schema.Array(Schema.Struct({ id: Schema.String, calls: Schema.Number })),
                 ),
               ),
             );
-      const counted = yield* sql`select count(*)::int as count from (
-          select 1 from hosted_tool_calls c where ${matching} limit ${toolCallCountLimit + 1}) t`;
-      const { count } = yield* Schema.decodeUnknownEffect(Schema.Struct({ count: Schema.Number }))(
-        counted[0],
-      );
-      return { decoded, page, runs, count };
+      return { page, runs, last, count };
     });
-    const { decoded, page, runs, count } = yield* bounded(read);
-    const last = page.at(-1);
+    const { page, runs, last, count } = yield* read.pipe(Effect.mapError(readFailure));
     const usable = yield* usableApps(page.map((row) => row.app_id));
     const told = namedFor(access.member, usable);
     const runCalls = new Map(runs.map((run) => [run.id, run.calls]));
@@ -342,9 +314,7 @@ const listCalls = (query: ToolCallQuery) =>
         ...toCall(row, told),
         run: row.run_id === null ? null : { id: row.run_id, calls: runCalls.get(row.run_id) ?? 1 },
       })),
-      ...(decoded.length > limit && last !== undefined
-        ? { next: cursorOf(last.started_text, last.id) }
-        : {}),
+      ...(last === undefined ? {} : { next: cursorOf(last.at, last.id) }),
       total: Math.min(count, toolCallCountLimit),
       totalCapped: count > toolCallCountLimit,
       apps: usable,

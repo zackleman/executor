@@ -58,10 +58,12 @@ const searching = (sql: Statement.Constructor, search: CallSearch): Statement.Fr
       ? sql`c.app_name ilike ${pattern}`
       : sql`(c.app_name ilike ${pattern}
           and c.app_id in (select jsonb_array_elements_text(${search.nameableAppsJson}::jsonb)))`;
+  // external: for `exists`, Postgres may read every account of every call first, again for each step.
   return sql`(c.tool ilike ${pattern} or ${appNamed}
     or c.user_name ilike ${pattern} or c.source_name ilike ${pattern}
-    or exists (select 1 from hosted_tool_call_accounts a
-      where a.call_id = c.id and a.owner_id = ${search.viewer} and a.account_name ilike ${pattern}))`;
+    or (select true from hosted_tool_call_accounts a
+      where a.call_id = c.id and a.owner_id = ${search.viewer} and a.account_name ilike ${pattern}
+      limit 1))`;
 };
 
 export const callMatching = (

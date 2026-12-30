@@ -1,0 +1,13 @@
+diff --git a/apps/hosted/server/src/implementation/tool-call-log-walk.ts b/apps/hosted/server/src/implementation/tool-call-log-walk.ts
+--- a/apps/hosted/server/src/implementation/tool-call-log-walk.ts
++++ b/apps/hosted/server/src/implementation/tool-call-log-walk.ts
+@@ -73,8 +73,7 @@
+           ${
+             after === undefined
+               ? sql``
+-              : sql`and c.started_at <= ${after.startedAt}::timestamptz
+-                  and (c.started_at, c.id) < (${after.startedAt}::timestamptz, ${after.id})`
++              : sql`and c.started_at < ${after.startedAt}::timestamptz`
+           }
+           order by c.started_at desc, c.id desc limit ${size}) c
+         order by c.started_at desc, c.id desc`),
