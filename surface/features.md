@@ -19,7 +19,7 @@ Generated from the feature map in `journeys/src/features` by `bun run features`.
 ## Counts
 
 - features: 74
-- behaviors: 406
+- behaviors: 407
 - features on `local-web`: 35
 - features on `cloud-web`: 55
 - features on `self-host-web`: 49
@@ -481,6 +481,9 @@ Generated from the feature map in `journeys/src/features` by `bun run features`.
 - behavior `load-more` works: Load more tool calls adds older calls to the list.
 - behavior `load-more` proof: No call repeats after loading more.
 - behavior `load-more` only on: `local-web`, `cloud-web`, `self-host-web`
+- behavior `count` works: Activity says how many calls match. Past 10,000 calls, or when counting takes longer than two seconds, it says More than N tool calls.
+- behavior `count` proof: More calls match than the number after More than.
+- behavior `count` only on: `cloud-web`, `self-host-web`
 - behavior `empty` works: With no calls yet, the page offers Connect an agent.
 - behavior `empty` proof: The first agent call replaces the empty state.
 - behavior `empty` only on: `local-web`, `cloud-web`, `self-host-web`

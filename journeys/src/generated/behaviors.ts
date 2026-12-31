@@ -42,6 +42,7 @@ export const behaviorIds = [
   "accounts.oauth-clients/register",
   "accounts.oauth-clients/who-can-use",
   "activity.tool-calls/api-list",
+  "activity.tool-calls/count",
   "activity.tool-calls/empty",
   "activity.tool-calls/filter",
   "activity.tool-calls/filter-local",

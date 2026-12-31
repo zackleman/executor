@@ -1,0 +1,4 @@
+{
+  "fails": "assertion",
+  "why": "If a capped total is every call found so far, Activity says More than N when exactly N calls match."
+}

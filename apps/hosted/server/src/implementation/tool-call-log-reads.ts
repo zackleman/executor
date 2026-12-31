@@ -27,7 +27,7 @@ import {
   memberChoices,
   ownChoices,
 } from "./tool-call-log-choices.ts";
-import { findCalls } from "./tool-call-log-walk.ts";
+import { findCalls, totalOf } from "./tool-call-log-walk.ts";
 import { toolCallRetentionDays } from "./tool-call-log.ts";
 
 const rangeMillis: Record<ToolCallRange, number> = {
@@ -317,8 +317,7 @@ const listCalls = (query: ToolCallQuery) =>
         run: row.run_id === null ? null : { id: row.run_id, calls: runCalls.get(row.run_id) ?? 1 },
       })),
       ...(last === undefined ? {} : { next: cursorOf(last.at, last.id) }),
-      total: counted.more ? counted.calls.length - 1 : counted.calls.length,
-      totalCapped: counted.more,
+      ...totalOf(counted),
       apps: usable,
     };
   });

@@ -1,0 +1,12 @@
+diff --git a/apps/hosted/server/src/implementation/tool-call-log-walk.ts b/apps/hosted/server/src/implementation/tool-call-log-walk.ts
+--- a/apps/hosted/server/src/implementation/tool-call-log-walk.ts
++++ b/apps/hosted/server/src/implementation/tool-call-log-walk.ts
+@@ -32,7 +32,7 @@
+   readonly more: boolean;
+ }
+ export const totalOf = ({ calls, more }: FoundCalls) => ({
+-  total: more ? calls.length - 1 : calls.length,
++  total: calls.length,
+   totalCapped: more,
+ });
+ 

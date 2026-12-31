@@ -31,6 +31,10 @@ export interface FoundCalls {
   readonly calls: ReadonlyArray<FoundCall>;
   readonly more: boolean;
 }
+export const totalOf = ({ calls, more }: FoundCalls) => ({
+  total: more ? calls.length - 1 : calls.length,
+  totalCapped: more,
+});
 
 const callsInSmallestIndex = (sql: Statement.Constructor, { scope, match }: CallSearchInput) => {
   const organization = sql`c.organization_id = ${scope.organization}`;

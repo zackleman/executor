@@ -78,8 +78,8 @@ The endpoint enforces the same role visibility and 30-day window as the dashboar
 ## Limits
 
 - **30-day window:** Activity shows records from the past 30 days. Executor periodically deletes older records.
-- **Pagination and count cap:** The UI loads 50 calls per page (API `limit` allows 1–200). Matching totals are capped at 10,000 (`More than 10,000 tool calls`), search text is capped at 200 characters, and each filter menu lists up to 200 recent choices.
-- **Query timeout:** On Self-host and Cloud, Activity queries have a 5-second database statement timeout. Broad queries can return HTTP `503` (`ToolCallLogBusy`); narrow the time range or add a filter and try again.
+- **Pagination and count cap:** The UI loads 50 calls per page (API `limit` allows 1–200). Matching totals are capped at 10,000 (`More than 10,000 tool calls`). On Self-host and Cloud, counting also stops after about two seconds once the page is full, so a lower number can follow `More than`. Search text is capped at 200 characters, and each filter menu lists up to 200 recent choices.
+- **Broad searches:** On Self-host and Cloud, Activity reads the log in short steps so that other requests can run. A search with few matches over a long time range can take a while; narrow the time range or add a filter.
 - **Reference visibility:** Regular members looking up another member's call reference see `No tool call has this reference`.
 - **No payloads in Activity:** Input arguments and tool responses are not stored in the Activity log (pending tool approvals are stored separately).
 

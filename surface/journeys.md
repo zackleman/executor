@@ -5,8 +5,8 @@ Generated from `journeys/src/journeys` and the feature map by `bun run features`
 | Surface         | Behaviors | With a journey | Blocked | Without |
 | --------------- | --------- | -------------- | ------- | ------- |
 | `local-web`     | 140       | 109            | 25      | 6       |
-| `cloud-web`     | 228       | 132            | 91      | 5       |
-| `self-host-web` | 200       | 117            | 78      | 5       |
+| `cloud-web`     | 229       | 132            | 92      | 5       |
+| `self-host-web` | 201       | 117            | 79      | 5       |
 | `local-api`     | 34        | 19             | 7       | 8       |
 | `cloud-api`     | 46        | 22             | 8       | 16      |
 | `self-host-api` | 30        | 20             | 6       | 4       |
@@ -193,6 +193,7 @@ Generated from `journeys/src/journeys` and the feature map by `bun run features`
 - `accounts.oauth-clients/none-yet` (works): blocked: product defect: nobody can tell when a new organisation is ready: the OAuth clients dialog of an organization with no clients says to add an app that signs in with OAuth only while no app does, and the default Executor app, which signs in with OAuth (its provider's oauth sign-in discovers the instance's own /api), is installed in the background with no signal, so whether Register client is offered or disabled with that reason depends on how far provisioning has got
 - `accounts.oauth-clients/register` (works): journey `hosted-oauth-clients.register-cloud`
 - `accounts.oauth-clients/who-can-use` (works): journey `hosted-oauth-clients.who-can-use-cloud`
+- `activity.tool-calls/count` (works): blocked: a journey starts with an empty log, and no driver can fill it until more than 10,000 calls match or counting them takes two seconds; the invariant activity-total-never-too-high checks the number itself, and this comes back when an instance can start with a filled log
 - `activity.tool-calls/empty` (works): journey `hosted-activity.empty-cloud`
 - `activity.tool-calls/filter` (works): journey `hosted-activity.filter-cloud`
 - `activity.tool-calls/find-by-reference` (works): blocked: product defect: the server waits only 500 ms for the tool call log write (awaitedWriteTimeout in apps/hosted/server/src/implementation/tool-call-log.ts); if the write takes longer it answers without the call reference, and nothing sends the reference later, so the tool runner shows no Call reference for that call (1 of 10 runs on Cloud, with The tool call log write outlasted its caller's wait in Cloud's log); a reference from the tool runner can only be proven with the reference present
@@ -424,6 +425,7 @@ Generated from `journeys/src/journeys` and the feature map by `bun run features`
 - `accounts.oauth-clients/none-yet` (works): blocked: product defect: nobody can tell when a new organisation is ready: the OAuth clients dialog of an organization with no clients says to add an app that signs in with OAuth only while no app does, and the default Executor app, which signs in with OAuth (its provider's oauth sign-in discovers the instance's own /api), is installed in the background with no signal, so whether Register client is offered or disabled with that reason depends on how far provisioning has got
 - `accounts.oauth-clients/register` (works): journey `hosted-oauth-clients.register-self-host`
 - `accounts.oauth-clients/who-can-use` (works): journey `hosted-oauth-clients.who-can-use-self-host`
+- `activity.tool-calls/count` (works): blocked: a journey starts with an empty log, and no driver can fill it until more than 10,000 calls match or counting them takes two seconds; the invariant activity-total-never-too-high checks the number itself, and this comes back when an instance can start with a filled log
 - `activity.tool-calls/empty` (works): journey `hosted-activity.empty-self-host`
 - `activity.tool-calls/filter` (works): journey `hosted-activity.filter-self-host`
 - `activity.tool-calls/find-by-reference` (works): blocked: product defect: the server waits only 500 ms for the tool call log write (awaitedWriteTimeout in apps/hosted/server/src/implementation/tool-call-log.ts); if the write takes longer it answers without the call reference, and nothing sends the reference later, so the tool runner shows no Call reference for that call (1 of 10 runs on Cloud, with The tool call log write outlasted its caller's wait in Cloud's log); a reference from the tool runner can only be proven with the reference present

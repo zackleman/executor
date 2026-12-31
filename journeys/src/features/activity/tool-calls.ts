@@ -81,6 +81,14 @@ export const feature: Feature = {
       surfaces: ["local-web", "cloud-web", "self-host-web"],
     },
     {
+      id: "count",
+      outcome: "works",
+      observed:
+        "Activity says how many calls match. Past 10,000 calls, or when counting takes longer than two seconds, it says More than N tool calls.",
+      proof: "More calls match than the number after More than.",
+      surfaces: ["cloud-web", "self-host-web"],
+    },
+    {
       id: "empty",
       outcome: "works",
       observed: "With no calls yet, the page offers Connect an agent.",
