@@ -12,7 +12,7 @@ permissions:
   contents: read
   packages: write
 env:
-  VERSION: 2.0.0-beta.94-frame.5
+  VERSION: 2.0.0-beta.94-frame.6
 jobs:
   image:
     runs-on: ubuntu-latest

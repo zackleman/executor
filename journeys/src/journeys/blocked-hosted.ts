@@ -9,6 +9,9 @@ const frontPageCallsGitHub =
 const appsReachOnlyPublic =
   "product's address rule: on self-host, app code may reach only public addresses (NetworkRefused private_address: apps on this instance can reach only public addresses), and EXECUTOR_URL_ALLOW_HTTP_ORIGINS, which admits the provider stand-in's exact origin for Executor's own requests (OAuth token exchange), does not apply to app code; the only switch, EXECUTOR_APPS_ALLOW_PRIVATE_FETCH, admits every private address (with it on, an app also reached the npm registry stand-in, which no list names). So an app cannot register a hook at, or call, the stand-in beside the instance; the journey comes back when app egress on self-host honours the exact allowed origins";
 
+const countingTakesNoTime =
+  "a journey starts with an empty log, and no driver can fill it until more than 10,000 calls match or counting them takes two seconds; the invariant activity-total-never-too-high checks the number itself, and this comes back when an instance can start with a filled log";
+
 const on = (
   surface: "cloud-web" | "self-host-web",
   seam: string,
@@ -25,6 +28,8 @@ export const hostedBlocked: ReadonlyArray<Blocked> = [
     "organizations.members/invite-by-link",
     "organizations.members/revoke-invitation",
   ]),
+  ...on("cloud-web", countingTakesNoTime, ["activity.tool-calls/count"]),
+  ...on("self-host-web", countingTakesNoTime, ["activity.tool-calls/count"]),
   ...on("self-host-web", unknownApp, ["apps.app-page/unknown-app"]),
   ...on("self-host-web", appsReachOnlyPublic, ["automation.webhooks/deliveries-reach-app"]),
 ];

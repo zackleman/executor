@@ -2312,6 +2312,18 @@ export const invariants = {
       "../src/implementation/tool-call-log-walk.ts",
     ],
   },
+  "activity-total-never-too-high": {
+    file: "apps/hosted/server/test/tool-call-log-walk.test.ts",
+    rule: "Activity's total is the number of calls that match. When counting stops early, at 10,000 calls or after two seconds, the total is marked as capped and more calls match than it says.",
+    whyNoSurface:
+      "Activity shows it as More than N tool calls, but no journey can fill a log until counting takes two seconds, and only many small logs show that N is never too high.",
+    imports: [
+      "../../../../packages/fumadb-effect/src/implementation/pglite.ts",
+      "../src/implementation/tool-call-log-matching.ts",
+      "../src/implementation/tool-call-log-migration.ts",
+      "../src/implementation/tool-call-log-walk.ts",
+    ],
+  },
   "tool-call-pruning-keeps-thirty-days": {
     file: "apps/hosted/server/test/tool-call-log-prune.test.ts",
     rule: "Clearing old tool calls deletes every call that started more than 30 days ago, with its accounts, and no newer call, however many of them started at the same moment.",

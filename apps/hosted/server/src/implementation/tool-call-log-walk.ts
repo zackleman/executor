@@ -1,6 +1,6 @@
 import { ToolCallId } from "@executor-js/sdk/tool-call-log";
 import { Clock, Effect, Schema } from "effect";
-import type { SqlClient, Statement } from "effect/sql";
+import type { SqlClient, SqlError, Statement } from "effect/sql";
 import {
   type CallAfter,
   callMatching,
@@ -19,13 +19,22 @@ export interface WalkSteps {
   readonly fewest: number;
   readonly most: number;
   readonly millis: number;
+  readonly patience: number;
 }
-const walkSteps: WalkSteps = { first: 100, fewest: 50, most: 2000, millis: 40 };
+const walkSteps: WalkSteps = { first: 100, fewest: 50, most: 2000, millis: 40, patience: 2000 };
 const pause = "5 millis";
 
 const Walked = Schema.Struct({ id: ToolCallId, at: Schema.String, found: Schema.Boolean });
 type Walked = typeof Walked.Type;
 export type FoundCall = Pick<Walked, "id" | "at">;
+export interface FoundCalls {
+  readonly calls: ReadonlyArray<FoundCall>;
+  readonly more: boolean;
+}
+export const totalOf = ({ calls, more }: FoundCalls) => ({
+  total: more ? calls.length - 1 : calls.length,
+  totalCapped: more,
+});
 
 const callsInSmallestIndex = (sql: Statement.Constructor, { scope, match }: CallSearchInput) => {
   const organization = sql`c.organization_id = ${scope.organization}`;
@@ -84,31 +93,43 @@ const step = (
 
 // external: PGlite answers nothing else during a statement or transaction, and cannot stop one that
 // takes long. So calls are checked a few at a time, each in its own transaction, with a pause for
-// other requests. A step that took long makes the next one smaller.
+// other requests. A step that took long makes the next one smaller. Reading a call for the first time
+// is slow, so a search that has `enough` calls stops looking for the rest after `patience`.
 export const findCalls = (
   sql: SqlClient.SqlClient,
   input: CallSearchInput,
-  options: { readonly after?: CallAfter | undefined; readonly wanted: number },
+  options: {
+    readonly after?: CallAfter | undefined;
+    readonly enough: number;
+    readonly wanted: number;
+  },
   steps: WalkSteps = walkSteps,
-) =>
+): Effect.Effect<FoundCalls, SqlError.SqlError | Schema.SchemaError> =>
   Effect.gen(function* () {
     const { few, calls } = callsInSmallestIndex(sql, input);
-    if (few)
-      return yield* sql`select c.id, ${exactTime(sql)} as at, true as found
+    if (few) {
+      const all = yield* sql`select c.id, ${exactTime(sql)} as at, true as found
         from (select * from hosted_tool_calls c where ${calls} offset 0) c
         where ${callMatching(sql, { ...input, after: options.after })}
         order by c.started_at desc, c.id desc limit ${options.wanted}`.pipe(decoded);
+      return { calls: all, more: all.length >= options.wanted };
+    }
     const found: Array<FoundCall> = [];
     let after = options.after;
     let size = steps.first;
+    const began = yield* Clock.currentTimeMillis;
     while (true) {
       const started = yield* Clock.currentTimeMillis;
       const walked: ReadonlyArray<Walked> = yield* step(sql, input, calls, after, size);
-      const took = Math.max(1, (yield* Clock.currentTimeMillis) - started);
+      const ended = yield* Clock.currentTimeMillis;
+      const took = Math.max(1, ended - started);
       for (const call of walked) if (call.found) found.push(call);
       const last = walked.at(-1);
-      if (found.length >= options.wanted) return found.slice(0, options.wanted);
-      if (last === undefined || walked.length < size) return found;
+      if (found.length >= options.wanted)
+        return { calls: found.slice(0, options.wanted), more: true };
+      if (last === undefined || walked.length < size) return { calls: found, more: false };
+      if (found.length >= options.enough && ended - began >= steps.patience)
+        return { calls: found, more: true };
       after = { startedAt: last.at, id: last.id };
       size = Math.min(
         steps.most,

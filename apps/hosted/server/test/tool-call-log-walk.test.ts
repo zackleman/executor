@@ -6,7 +6,7 @@ import { TestClock } from "effect/testing";
 import { pgliteLayer } from "../../../../packages/fumadb-effect/src/implementation/pglite.ts";
 import { callMatching, type CallMatch } from "../src/implementation/tool-call-log-matching.ts";
 import { migrateToolCallLog } from "../src/implementation/tool-call-log-migration.ts";
-import { findCalls } from "../src/implementation/tool-call-log-walk.ts";
+import { type FoundCalls, findCalls, totalOf } from "../src/implementation/tool-call-log-walk.ts";
 import declarations from "./tool-call-log-walk.verifies.ts";
 
 const Two = Schema.Literals(["one", "two"]);
@@ -42,6 +42,7 @@ const Asked = Schema.Struct({
   after: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 29 }))),
   wanted: Schema.Literals([1, 5, 100]),
   size: Schema.Literals([1, 3, 100]),
+  enough: Schema.NullOr(Schema.Literals([1, 5])),
 });
 
 const start = Date.UTC(2026, 11, 1);
@@ -59,13 +60,23 @@ const database = Effect.gen(function* () {
   return sql;
 }).pipe(TestClock.withLive);
 
-tests(declarations, {
-  "finds-what-one-query-finds": property(
+type Search = typeof Asked.Type;
+const searched = (
+  checked: (
+    search: Search,
+    found: FoundCalls,
+    matching: ReadonlyArray<string>,
+    reached: (label: string) => void,
+    calls: number,
+  ) => void,
+  mustReach: ReadonlyArray<string>,
+) =>
+  property(
     {
-      calls: Schema.Array(Call).check(Schema.isBetweenLength(0, 30)),
-      asked: Schema.Array(Asked).check(Schema.isBetweenLength(1, 8)),
+      calls: Schema.Array(Call).check(Schema.isBetweenLength(20, 30)),
+      asked: Schema.Array(Asked).check(Schema.isBetweenLength(6, 8)),
     },
-    ({ calls, asked }, { setup: sql }) =>
+    ({ calls, asked }, { setup: sql, reached }) =>
       Effect.gen(function* () {
         yield* sql`truncate hosted_tool_calls cascade`;
         for (const [index, call] of calls.entries()) {
@@ -82,7 +93,8 @@ tests(declarations, {
             yield* sql`insert into hosted_tool_call_accounts
               values (${idOf(index)}, 'account', ${`${call.account}'s`}, false, ${call.account})`;
         }
-        for (const { own, filters, search, reference, after, wanted, size } of asked) {
+        for (const one of asked) {
+          const { own, filters, search, reference, after, wanted, size, enough } = one;
           const match: CallMatch = reference
             ? { reference: idOf(after ?? 0) }
             : {
@@ -106,16 +118,47 @@ tests(declarations, {
             after === null || from === undefined
               ? undefined
               : { startedAt: at(from.minute), id: idOf(after) };
-          const expected = yield* sql`select c.id from hosted_tool_calls c
+          const matching = yield* sql`select c.id from hosted_tool_calls c
             where ${callMatching(sql, { ...input, after: cursor })}
-            order by c.started_at desc, c.id desc limit ${wanted}`.pipe(
+            order by c.started_at desc, c.id desc`.pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(Ids)),
           );
           const steps = { first: size, fewest: 1, most: size, millis: 1000 };
-          const found = yield* findCalls(sql, input, { after: cursor, wanted }, steps);
-          expect(found.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
+          const found = yield* findCalls(
+            sql,
+            input,
+            { after: cursor, wanted, enough: enough ?? wanted },
+            { ...steps, patience: enough === null ? Infinity : 0 },
+          );
+          const all = matching.map(({ id }) => id);
+          checked(one, found, all, reached, calls.length);
         }
       }).pipe(TestClock.withLive),
-    { setup: database, runs: 40 },
+    { setup: database, runs: 40, mustReach },
+  );
+
+tests(declarations, {
+  "finds-what-one-query-finds": searched(
+    ({ reference, wanted, size, enough }, found, matching, reached, calls) => {
+      const ids = found.calls.map(({ id }) => id);
+      const expected = matching.slice(0, wanted);
+      expect(ids).toEqual(expected.slice(0, ids.length));
+      if (enough === null || !found.more) expect(ids.length).toBe(expected.length);
+      else expect(ids.length).toBeGreaterThanOrEqual(Math.min(enough, wanted));
+      if (ids.length === wanted) expect(found.more).toBe(true);
+      else if (enough === null || size > calls) expect(found.more).toBe(false);
+      if (!reference && size < ids.length)
+        reached(ids.length < expected.length ? "stopped early" : "found all in steps");
+    },
+    ["found all in steps", "stopped early"],
+  ),
+  "never-counts-too-many": searched(
+    (_, found, matching, reached) => {
+      const { total, totalCapped } = totalOf(found);
+      if (totalCapped) expect(matching.length).toBeGreaterThan(total);
+      else expect(total).toBe(matching.length);
+      reached(totalCapped ? "more than" : "exact");
+    },
+    ["more than", "exact"],
   ),
 });

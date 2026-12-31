@@ -217,7 +217,7 @@ export const selfHostExecutorServices = <E, R, E1 = never, R1 = never, E2 = neve
       );
       yield* Effect.forkScoped(
         checkpointDatabase.pipe(
-          repeatEvery("30 seconds", "Database checkpoint failed", { logCause: true }),
+          repeatEvery("2 seconds", "Database checkpoint failed", { logCause: true }),
         ),
       );
       yield* Effect.forkScoped(
