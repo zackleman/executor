@@ -42,6 +42,7 @@ const Asked = Schema.Struct({
   after: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 29 }))),
   wanted: Schema.Literals([1, 5, 100]),
   size: Schema.Literals([1, 3, 100]),
+  enough: Schema.NullOr(Schema.Literals([1, 5])),
 });
 
 const start = Date.UTC(2026, 11, 1);
@@ -82,7 +83,7 @@ tests(declarations, {
             yield* sql`insert into hosted_tool_call_accounts
               values (${idOf(index)}, 'account', ${`${call.account}'s`}, false, ${call.account})`;
         }
-        for (const { own, filters, search, reference, after, wanted, size } of asked) {
+        for (const { own, filters, search, reference, after, wanted, size, enough } of asked) {
           const match: CallMatch = reference
             ? { reference: idOf(after ?? 0) }
             : {
@@ -112,8 +113,17 @@ tests(declarations, {
             Effect.flatMap(Schema.decodeUnknownEffect(Ids)),
           );
           const steps = { first: size, fewest: 1, most: size, millis: 1000 };
-          const found = yield* findCalls(sql, input, { after: cursor, wanted }, steps);
-          expect(found.map(({ id }) => id)).toEqual(expected.map(({ id }) => id));
+          const found = yield* findCalls(
+            sql,
+            input,
+            { after: cursor, wanted, enough: enough ?? wanted },
+            { ...steps, patience: enough === null ? Infinity : 0 },
+          );
+          const ids = found.calls.map(({ id }) => id);
+          expect(ids).toEqual(expected.slice(0, ids.length).map(({ id }) => id));
+          if (enough === null || !found.more) expect(ids.length).toBe(expected.length);
+          else expect(ids.length).toBeGreaterThanOrEqual(Math.min(enough, wanted));
+          if (ids.length === wanted) expect(found.more).toBe(true);
         }
       }).pipe(TestClock.withLive),
     { setup: database, runs: 40 },

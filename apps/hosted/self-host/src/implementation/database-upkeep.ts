@@ -6,7 +6,9 @@ import { SqlClient } from "effect/sql";
 // `checkpoint_timeout` do nothing and an unclean stop replays every change since the last start.
 
 // external: a search sorts and joins every tool it may show; the 4 MB default spills that to files each time.
-export const databaseStartParams = ["-c", "work_mem=32MB"];
+// The log grows in files of 16 MB. Filling a new one with zeros writes 2,048 blocks during whichever
+// statement needs it, and the block filesystem already reads a missing block as zeros.
+export const databaseStartParams = ["-c", "work_mem=32MB", "-c", "wal_init_zero=off"];
 
 const compactAboveBytes = 64 * 1024 * 1024;
 
@@ -34,7 +36,9 @@ export const vacuumToolSearch = Effect.gen(function* () {
   yield* sql`vacuum executor_tool_search_listings`;
 }).pipe(Effect.withSpan("product.database.vacuum_tool_search"));
 
-const checkpointAboveBytes = 32 * 1024 * 1024;
+// external: a checkpoint writes every changed page in one statement and stops all requests until it
+// ends. At 32 MB of WAL that took over 5 seconds in production.
+const checkpointAboveBytes = 4 * 1024 * 1024;
 
 const Unsaved = Schema.Tuple([Schema.Struct({ bytes: Schema.Number })]);
 
@@ -43,7 +47,7 @@ const Unsaved = Schema.Tuple([Schema.Struct({ bytes: Schema.Number })]);
 export const checkpointDatabase = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const [{ bytes }] = yield* sql`select
-      pg_wal_lsn_diff(pg_current_wal_lsn(), redo_lsn)::float8 as bytes
+      pg_wal_lsn_diff(pg_current_wal_insert_lsn(), redo_lsn)::float8 as bytes
     from pg_control_checkpoint()`.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Unsaved)));
   if (bytes < checkpointAboveBytes) return;
   yield* sql`checkpoint`.pipe(

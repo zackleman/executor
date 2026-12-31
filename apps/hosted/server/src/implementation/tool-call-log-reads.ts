@@ -244,18 +244,18 @@ const listCalls = (query: ToolCallQuery) =>
           };
     const input = { scope, now: nowText, match };
     const read = Effect.gen(function* () {
-      const newest = yield* findCalls(sql, input, {
-        wanted: cursor === undefined ? toolCallCountLimit + 1 : limit + 1,
-        after: cursor,
-      });
-      const count =
-        cursor === undefined
-          ? newest.length
-          : (yield* findCalls(sql, input, { wanted: toolCallCountLimit + 1 })).length;
-      const listed = newest.slice(0, limit);
-      const last = newest.length > limit ? listed.at(-1) : undefined;
+      const enough = limit + 1;
+      const all = { enough, wanted: toolCallCountLimit + 1 };
+      const newest = yield* findCalls(
+        sql,
+        input,
+        cursor === undefined ? all : { enough, wanted: enough, after: cursor },
+      );
+      const counted = cursor === undefined ? newest : yield* findCalls(sql, input, all);
+      const listed = newest.calls.slice(0, limit);
+      const last = newest.calls.length > limit ? listed.at(-1) : undefined;
       const ids = listed.map((call) => call.id);
-      if (ids.length === 0) return { page: [], runs: [], last, count };
+      if (ids.length === 0) return { page: [], runs: [], last, counted };
       const rows = yield* sql`select c.id,
           (extract(epoch from c.started_at) * 1000)::float8 as started_ms,
           c.user_id, c.user_name, case when um.id is null then null else u.email end as user_email,
@@ -303,9 +303,9 @@ const listCalls = (query: ToolCallQuery) =>
                 ),
               ),
             );
-      return { page, runs, last, count };
+      return { page, runs, last, counted };
     });
-    const { page, runs, last, count } = yield* read.pipe(Effect.mapError(readFailure));
+    const { page, runs, last, counted } = yield* read.pipe(Effect.mapError(readFailure));
     const authority = yield* resourceAuthority(access.organization, access.user);
     if (authority.role === "member" && !access.member) return yield* new OrganizationForbidden();
     const usable = yield* usableApps(page.map((row) => row.app_id));
@@ -317,8 +317,8 @@ const listCalls = (query: ToolCallQuery) =>
         run: row.run_id === null ? null : { id: row.run_id, calls: runCalls.get(row.run_id) ?? 1 },
       })),
       ...(last === undefined ? {} : { next: cursorOf(last.at, last.id) }),
-      total: Math.min(count, toolCallCountLimit),
-      totalCapped: count > toolCallCountLimit,
+      total: counted.more ? counted.calls.length - 1 : counted.calls.length,
+      totalCapped: counted.more,
       apps: usable,
     };
   });

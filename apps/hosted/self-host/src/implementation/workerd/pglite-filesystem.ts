@@ -257,7 +257,8 @@ export class PgliteFilesystem extends BaseFilesystem {
         const block = Math.floor(location / blockSize);
         const within = location % blockSize;
         const size = Math.min(blockSize - within, length - written);
-        const data = this.#bytes(entry.inode, block);
+        const data =
+          size === blockSize ? new Uint8Array(blockSize) : this.#bytes(entry.inode, block);
         data.set(buffer.subarray(offset + written, offset + written + size), within);
         this.#storage.sql.exec(
           "INSERT OR REPLACE INTO executor_pg_blocks VALUES (?, ?, ?)",
