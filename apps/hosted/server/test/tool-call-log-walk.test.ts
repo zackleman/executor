@@ -63,10 +63,10 @@ const database = Effect.gen(function* () {
 tests(declarations, {
   "finds-what-one-query-finds": property(
     {
-      calls: Schema.Array(Call).check(Schema.isBetweenLength(0, 30)),
-      asked: Schema.Array(Asked).check(Schema.isBetweenLength(1, 8)),
+      calls: Schema.Array(Call).check(Schema.isBetweenLength(20, 30)),
+      asked: Schema.Array(Asked).check(Schema.isBetweenLength(6, 8)),
     },
-    ({ calls, asked }, { setup: sql }) =>
+    ({ calls, asked }, { setup: sql, reached }) =>
       Effect.gen(function* () {
         yield* sql`truncate hosted_tool_calls cascade`;
         for (const [index, call] of calls.entries()) {
@@ -124,8 +124,10 @@ tests(declarations, {
           if (enough === null || !found.more) expect(ids.length).toBe(expected.length);
           else expect(ids.length).toBeGreaterThanOrEqual(Math.min(enough, wanted));
           if (ids.length === wanted) expect(found.more).toBe(true);
+          if (!reference && size < ids.length)
+            reached(ids.length < expected.length ? "stopped early" : "found all in steps");
         }
       }).pipe(TestClock.withLive),
-    { setup: database, runs: 40 },
+    { setup: database, runs: 40, mustReach: ["found all in steps", "stopped early"] },
   ),
 });
