@@ -124,6 +124,7 @@ tests(declarations, {
           if (enough === null || !found.more) expect(ids.length).toBe(expected.length);
           else expect(ids.length).toBeGreaterThanOrEqual(Math.min(enough, wanted));
           if (ids.length === wanted) expect(found.more).toBe(true);
+          else if (enough === null || size > calls.length) expect(found.more).toBe(false);
           if (!reference && size < ids.length)
             reached(ids.length < expected.length ? "stopped early" : "found all in steps");
         }
